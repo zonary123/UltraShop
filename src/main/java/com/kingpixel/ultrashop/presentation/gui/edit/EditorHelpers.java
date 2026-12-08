@@ -1,5 +1,6 @@
 package com.kingpixel.ultrashop.presentation.gui.edit;
 
+import ca.landonjw.gooeylibs2.api.UIManager;
 import ca.landonjw.gooeylibs2.api.button.Button;
 import ca.landonjw.gooeylibs2.api.button.ButtonAction;
 import ca.landonjw.gooeylibs2.api.button.GooeyButton;
@@ -9,10 +10,12 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.kingpixel.cobbleutils.CobbleUtils;
 import com.kingpixel.cobbleutils.Model.EconomyUse;
 import com.kingpixel.cobbleutils.Model.ItemModel;
+import com.kingpixel.cobbleutils.api.PermissionApi;
 import com.kingpixel.cobbleutils.util.AdventureTranslator;
 import com.kingpixel.cobbleutils.util.PlayerUtils;
 import com.kingpixel.cobbleutils.util.TypeMessage;
 import com.kingpixel.ultrashop.ShopContext;
+import com.kingpixel.ultrashop.UltraShop;
 import com.kingpixel.ultrashop.domain.model.Product;
 import com.kingpixel.ultrashop.domain.model.RotationScope;
 import com.kingpixel.ultrashop.domain.model.shop.NormalShop;
@@ -44,8 +47,87 @@ import java.util.function.Supplier;
 public final class EditorHelpers {
 
   static final String SEP = "§8─────────────────────";
+  public static final String EDITOR_PERMISSION_SUFFIX = ".editor";
+  public static final String ADMIN_PERMISSION_SUFFIX = ".admin";
+  public static final int EDITOR_OP_LEVEL = 4;
 
   private EditorHelpers() {
+  }
+
+  public static boolean hasEditorPermission(ServerPlayerEntity player, String modId) {
+    if (player == null) return false;
+    String resolvedModId = (modId != null && !modId.isBlank()) ? modId : UltraShop.MOD_ID;
+    return PermissionApi.hasPermission(player, List.of(
+      resolvedModId + EDITOR_PERMISSION_SUFFIX,
+      resolvedModId + ADMIN_PERMISSION_SUFFIX,
+      UltraShop.MOD_ID + EDITOR_PERMISSION_SUFFIX,
+      UltraShop.MOD_ID + ADMIN_PERMISSION_SUFFIX
+    ), EDITOR_OP_LEVEL);
+  }
+
+  public static boolean requireEditorPermission(ServerPlayerEntity player, String modId) {
+    if (hasEditorPermission(player, modId)) {
+      return true;
+    }
+    if (player != null) {
+      String resolvedModId = (modId != null && !modId.isBlank()) ? modId : UltraShop.MOD_ID;
+      UIManager.closeUI(player);
+      ChatInputManager.clear(player.getUuid());
+      LangConfig lang = ShopContext.get().getLang();
+      PlayerUtils.sendMessage(player,
+        lang.getEditorNoPermission().replace("%permission%", resolvedModId + EDITOR_PERMISSION_SUFFIX),
+        lang.getPrefix(), TypeMessage.CHAT);
+      UltraShop.LOGGER.warn("[UltraShop Security] Denied editor access/action for player={} uuid={} modId={}",
+        player.getName().getString(), player.getUuidAsString(), resolvedModId);
+    }
+    return false;
+  }
+
+  public static void auditLog(ServerPlayerEntity player, String action, String shopId, String details) {
+    String playerName = player != null ? player.getName().getString() : "CONSOLE";
+    String uuid = player != null ? player.getUuidAsString() : "N/A";
+    UltraShop.LOGGER.info("[UltraShop Audit] player={} uuid={} action={} shop={} {}",
+      playerName, uuid, action, shopId != null ? shopId : "N/A", details != null ? details : "");
+  }
+
+  static Consumer<ButtonAction> guarded(ServerPlayerEntity player, String modId, Consumer<ButtonAction> onClick) {
+    return action -> {
+      if (!requireEditorPermission(player, modId)) return;
+      onClick.accept(action);
+    };
+  }
+
+  static boolean validatePrices(ServerPlayerEntity player, BigDecimal buy, BigDecimal sell, ShopConfig config) {
+    LangConfig lang = ShopContext.get().getLang();
+    BigDecimal resolvedBuy = buy != null ? buy : BigDecimal.ZERO;
+    BigDecimal resolvedSell = sell != null ? sell : BigDecimal.ZERO;
+
+    if (resolvedBuy.compareTo(BigDecimal.ZERO) < 0 || resolvedSell.compareTo(BigDecimal.ZERO) < 0) {
+      sendConfiguredMessage(player, lang.getEditorInvalidPriceNegative());
+      return false;
+    }
+
+    if (resolvedSell.compareTo(BigDecimal.ZERO) > 0) {
+      if (resolvedBuy.compareTo(BigDecimal.ZERO) > 0 && resolvedSell.compareTo(resolvedBuy) > 0) {
+        sendConfiguredMessage(player, lang.getEditorSellAboveBuyBlocked()
+          .replace("%sell%", fmt(resolvedSell))
+          .replace("%buy%", fmt(resolvedBuy)));
+        return false;
+      }
+      if (resolvedBuy.compareTo(BigDecimal.ZERO) <= 0 && config != null && !config.isAllowSellOnly()) {
+        sendConfiguredMessage(player, lang.getEditorSellOnlyDisabled());
+        return false;
+      }
+      if (config != null && config.getMaxSellPrice() != null
+        && config.getMaxSellPrice().compareTo(BigDecimal.ZERO) > 0
+        && resolvedSell.compareTo(config.getMaxSellPrice()) > 0) {
+        sendConfiguredMessage(player, lang.getEditorSellPriceExceedsMax()
+          .replace("%sell%", fmt(resolvedSell))
+          .replace("%max%", fmt(config.getMaxSellPrice())));
+        return false;
+      }
+    }
+    return true;
   }
 
   static GooeyButton button(ItemStack icon, String name, List<String> lore, Consumer<ButtonAction> onClick) {
@@ -75,7 +157,7 @@ public final class EditorHelpers {
   }
 
   static GooeyButton priceBtn(String label, Supplier<BigDecimal> getter,
-                                     Consumer<BigDecimal> setter, int delta,
+                                     Consumer<BigDecimal> setter, boolean isSell, int delta,
                                      Shop shop, ServerPlayerEntity player, Product product,
                                      ShopConfig config, String modId) {
     Item item = delta > 0 ? Items.LIME_STAINED_GLASS_PANE : Items.RED_STAINED_GLASS_PANE;
@@ -89,9 +171,21 @@ public final class EditorHelpers {
         "§7Result: §f" + current.add(BigDecimal.valueOf(delta)).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toPlainString()
       ))))
       .onClick(a -> {
+        if (!requireEditorPermission(player, modId)) return;
+        BigDecimal oldBuy = product.getBuy() != null ? product.getBuy() : BigDecimal.ZERO;
+        BigDecimal oldSell = product.getSell() != null ? product.getSell() : BigDecimal.ZERO;
         BigDecimal cur = getter.get() != null ? getter.get() : BigDecimal.ZERO;
         BigDecimal next = cur.add(BigDecimal.valueOf(delta)).max(BigDecimal.ZERO);
+        BigDecimal candidateBuy = isSell ? oldBuy : next;
+        BigDecimal candidateSell = isSell ? next : oldSell;
+        if (!validatePrices(player, candidateBuy, candidateSell, config)) {
+          return;
+        }
         setter.accept(next);
+        auditLog(player, "UPDATE_PRICE", shop.getId(),
+          "product=" + product.getProduct()
+            + " oldBuy=" + fmt(oldBuy) + " newBuy=" + fmt(candidateBuy)
+            + " oldSell=" + fmt(oldSell) + " newSell=" + fmt(candidateSell));
         ConfigLoader.saveShop(shop);
         ProductEditor.openProductEditor(player, shop, product, config, modId);
       })
@@ -102,7 +196,7 @@ public final class EditorHelpers {
     return GooeyButton.builder()
       .display(lang.getGlobalItemClose().getItemStack())
       .with(DataComponentTypes.CUSTOM_NAME, AdventureTranslator.toNative(lang.getEditorButtonClose()))
-      .onClick(a -> ca.landonjw.gooeylibs2.api.UIManager.closeUI(player))
+      .onClick(a -> UIManager.closeUI(player))
       .build();
   }
 

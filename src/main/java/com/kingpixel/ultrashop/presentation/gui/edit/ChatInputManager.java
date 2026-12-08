@@ -4,6 +4,7 @@ import com.kingpixel.cobbleutils.util.AdventureTranslator;
 import com.kingpixel.cobbleutils.util.PlayerUtils;
 import com.kingpixel.cobbleutils.util.TypeMessage;
 import com.kingpixel.ultrashop.ShopContext;
+import com.kingpixel.ultrashop.UltraShop;
 import com.kingpixel.ultrashop.infrastructure.config.LangConfig;
 import net.minecraft.server.network.ServerPlayerEntity;
 
@@ -27,12 +28,23 @@ public final class ChatInputManager {
   }
 
   /**
-   * Requests text input from a player via chat.
-   * Closes any open GUI and prompts the player to type.
+   * Requests text input from a player via chat for editor operations.
+   * Verifies editor permissions both when opening the prompt and when processing the reply.
    */
   public static void requestInput(ServerPlayerEntity player, String prompt, Consumer<String> callback) {
+    requestInput(player, UltraShop.MOD_ID, prompt, callback);
+  }
+
+  /**
+   * Requests text input from a player via chat for a specific modId's editor.
+   * Closes any open GUI and prompts the player to type.
+   */
+  public static void requestInput(ServerPlayerEntity player, String modId, String prompt, Consumer<String> callback) {
+    if (!EditorHelpers.requireEditorPermission(player, modId)) {
+      return;
+    }
     UIManager.closeUI(player);
-    pendingInputs.put(player.getUuid(), new PendingInput(callback, System.currentTimeMillis()));
+    pendingInputs.put(player.getUuid(), new PendingInput(modId, callback, System.currentTimeMillis()));
 
     LangConfig lang = ShopContext.get().getLang();
     PlayerUtils.sendMessage(player,
@@ -57,8 +69,15 @@ public final class ChatInputManager {
       return true;
     }
 
+    if (!EditorHelpers.requireEditorPermission(player, pending.modId)) {
+      return true;
+    }
+
     ShopContext.get().getAsyncContext().runAsync(() -> {
       try {
+        if (!EditorHelpers.requireEditorPermission(player, pending.modId)) {
+          return;
+        }
         pending.callback.accept(message.trim());
       } catch (Exception e) {
         PlayerUtils.sendMessage(player, ShopContext.get().getLang().getEditorChatInputError().replace("%error%", e.getMessage() != null ? e.getMessage() : ""), "", TypeMessage.CHAT);
@@ -82,7 +101,7 @@ public final class ChatInputManager {
     pendingInputs.remove(uuid);
   }
 
-  private record PendingInput(Consumer<String> callback, long timestamp) {
+  private record PendingInput(String modId, Consumer<String> callback, long timestamp) {
   }
 }
 

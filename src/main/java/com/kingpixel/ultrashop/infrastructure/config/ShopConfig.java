@@ -37,6 +37,8 @@ public class ShopConfig {
   private Map<String, Float> discounts;
   private Map<String, BigDecimal> dailySellLimits;
   private String dailySellResetCooldown;
+  private Boolean allowSellOnly;
+  private BigDecimal maxSellPrice;
 
   private boolean webDashboardEnabled;
   private int webDashboardPort;
@@ -72,6 +74,8 @@ public class ShopConfig {
     this.discounts.put("group.vip", 2.0f);
     this.dailySellLimits = new HashMap<>();
     this.dailySellResetCooldown = "24h";
+    this.allowSellOnly = true;
+    this.maxSellPrice = BigDecimal.ZERO;
 
     this.webDashboardEnabled = false;
     this.webDashboardPort = 8095;
@@ -132,6 +136,12 @@ public class ShopConfig {
     if (dailySellResetCooldown == null || dailySellResetCooldown.isBlank()) {
       dailySellResetCooldown = "24h";
     }
+    if (allowSellOnly == null) {
+      allowSellOnly = true;
+    }
+    if (maxSellPrice == null || maxSellPrice.compareTo(BigDecimal.ZERO) < 0) {
+      maxSellPrice = BigDecimal.ZERO;
+    }
 
     if (webDashboardPort <= 0 || webDashboardPort > 65535) {
       webDashboardPort = 8095;
@@ -147,5 +157,9 @@ public class ShopConfig {
     if (webhooks.getMaintenanceWebhookUrl() == null) {
       webhooks.setMaintenanceWebhookUrl("");
     }
+  }
+
+  public boolean isAllowSellOnly() {
+    return !Boolean.FALSE.equals(allowSellOnly);
   }
 }

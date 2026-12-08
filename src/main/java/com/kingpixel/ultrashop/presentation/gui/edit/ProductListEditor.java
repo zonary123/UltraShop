@@ -43,6 +43,7 @@ public final class ProductListEditor {
   private ProductListEditor() {}
 
   public static void openProductList(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<Product> products = getEditableProducts(shop);
@@ -87,17 +88,18 @@ public final class ProductListEditor {
         icon = new ItemStack(Items.BARRIER);
       }
 
-      buttons.add(button(icon, "§b" + (product.getDisplayname() != null ? product.getDisplayname() : getCleanNameFromId(product.getProduct())), lore, action -> {
+      buttons.add(button(icon, "§b" + (product.getDisplayname() != null ? product.getDisplayname() : getCleanNameFromId(product.getProduct())), lore, guarded(player, modId, action -> {
         switch (action.getClickType()) {
           case SHIFT_RIGHT_CLICK -> {
             products.remove(product);
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "DELETE_PRODUCT", shop.getId(), "product=" + product.getProduct());
             openProductList(player, shop, config, modId);
           }
           default -> ProductEditor.openProductEditor(player, shop, product, config, modId);
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -112,25 +114,30 @@ public final class ProductListEditor {
       SEP,
       "§a▶ Left click §7→ Pick from inventory",
       "§e▶ Right click §7→ Quick-add item in hand"
-    ), a -> {
+    ), guarded(player, modId, a -> {
       switch (a.getClickType()) {
         case RIGHT_CLICK, SHIFT_RIGHT_CLICK -> {
           ItemStack hand = player.getMainHandStack();
           if (!hand.isEmpty()) {
+            BigDecimal defaultBuy = BigDecimal.valueOf(100);
+            BigDecimal defaultSell = BigDecimal.valueOf(50);
+            if (!validatePrices(player, defaultBuy, defaultSell, config)) return;
             String itemId = itemStackToProductId(hand);
             Product p = new Product();
             p.setProduct(itemId);
-            p.setBuy(BigDecimal.valueOf(100));
-            p.setSell(BigDecimal.valueOf(50));
+            p.setBuy(defaultBuy);
+            p.setSell(defaultSell);
             products.add(p);
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "ADD_PRODUCT", shop.getId(),
+              "product=" + itemId + " buy=" + fmt(defaultBuy) + " sell=" + fmt(defaultSell));
             openProductList(player, shop, config, modId);
           }
         }
         default -> openInventoryPicker(player, shop, config, modId);
       }
-    }));
+    })));
 
     template.set(47, button(new ItemStack(Items.ENDER_EYE), "§b§l+ Add Pokémon", List.of(
       SEP,
@@ -156,7 +163,7 @@ public final class ProductListEditor {
       "§7Default: §aBuy 500 §7/ §cSell 0 §7/ OneByOne",
       SEP,
       "§a▶ Click §7→ Enter via chat"
-    ), a -> ChatInputManager.requestInput(player, "Enter command (use %player% for buyer):", input -> {
+    ), guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter command (use %player% for buyer):", input -> {
       Product p = new Product();
       p.setProduct("command:" + input);
       p.setBuy(BigDecimal.valueOf(500));
@@ -167,8 +174,10 @@ public final class ProductListEditor {
       products.add(p);
       ctx.replaceShop(modId, shop);
       ConfigLoader.saveShop(shop);
+      auditLog(player, "ADD_PRODUCT", shop.getId(),
+        "product=command:" + input + " buy=500.00 sell=0.00");
       ctx.runOnServer(() -> openProductList(player, shop, config, modId));
-    })));
+    }))));
 
     template.set(49, backBtn(lang, a -> ShopListEditor.openShopList(player, config, modId)));
     template.set(53, nextBtn(lang));
@@ -182,6 +191,7 @@ public final class ProductListEditor {
   }
 
   public static void openInventoryPicker(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<Button> buttons = new ArrayList<>();
@@ -222,19 +232,23 @@ public final class ProductListEditor {
         .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(lore)))
         .with(DataComponentTypes.HIDE_ADDITIONAL_TOOLTIP, Unit.INSTANCE)
         .onClick(a -> {
+          if (!requireEditorPermission(player, modId)) return;
+          boolean isSellOnly = a.getClickType().name().contains("SHIFT");
+          BigDecimal buy = isSellOnly ? BigDecimal.ZERO : BigDecimal.valueOf(100);
+          BigDecimal sell = BigDecimal.valueOf(50);
+          if (!validatePrices(player, buy, sell, config)) {
+            return;
+          }
           Product p = new Product();
           p.setProduct(finalProductId);
-          if (a.getClickType().name().contains("SHIFT")) {
-            p.setBuy(BigDecimal.ZERO);
-            p.setSell(BigDecimal.valueOf(50));
-          } else {
-            p.setBuy(BigDecimal.valueOf(100));
-            p.setSell(BigDecimal.valueOf(50));
-          }
+          p.setBuy(buy);
+          p.setSell(sell);
           List<Product> products = getEditableProducts(shop);
           products.add(p);
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "ADD_PRODUCT", shop.getId(),
+            "product=" + finalProductId + " buy=" + fmt(buy) + " sell=" + fmt(sell));
           openProductList(player, shop, config, modId);
         })
         .build());
@@ -255,6 +269,7 @@ public final class ProductListEditor {
 
   public static void openPokemonAddOptions(ServerPlayerEntity player, Shop shop, List<Product> products,
                                                  ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     ChestTemplate template = ChestTemplate.builder(3).build();
@@ -269,7 +284,7 @@ public final class ProductListEditor {
       "§f  charizard level=100 nature=jolly",
       SEP,
       "§a▶ Click §7→ Type in chat"
-    ), a -> ChatInputManager.requestInput(player, "Enter Pokémon spec (e.g. pikachu level=50 shiny=yes):", input -> {
+    ), guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter Pokémon spec (e.g. pikachu level=50 shiny=yes):", input -> {
       Product p = new Product();
       p.setProduct("pokemon:" + input.trim());
       p.setBuy(BigDecimal.valueOf(1000));
@@ -278,8 +293,10 @@ public final class ProductListEditor {
       products.add(p);
       ctx.replaceShop(modId, shop);
       ConfigLoader.saveShop(shop);
+      auditLog(player, "ADD_PRODUCT", shop.getId(),
+        "product=" + p.getProduct() + " buy=1000.00 sell=0.00");
       ctx.runOnServer(() -> openProductList(player, shop, config, modId));
-    })));
+    }))));
 
     template.set(15, button(new ItemStack(Items.PLAYER_HEAD), "§dSelect from Party / PC", List.of(
       SEP,
@@ -288,11 +305,12 @@ public final class ProductListEditor {
       "§7as a product in this shop.",
       SEP,
       "§a▶ Click §7→ Open party selector"
-    ), a -> {
+    ), guarded(player, modId, a -> {
       try {
         var builder = PartyPcMenu.builder()
           .setPlayer(player)
           .setPokemonAction(pokemonAction -> {
+            if (!requireEditorPermission(player, modId)) return;
             var pokemon = pokemonAction.getPokemon();
             String propertiesStr = getPokemonPropertiesString(pokemon);
             Product p = new Product();
@@ -303,6 +321,8 @@ public final class ProductListEditor {
             products.add(p);
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "ADD_PRODUCT", shop.getId(),
+              "product=pokemon:" + propertiesStr + " buy=1000.00 sell=0.00");
 
             player.sendMessage(AdventureTranslator.toNative(lang.getMessagePokemonAddedFromParty().replace("%pokemon%", "pokemon:" + propertiesStr)));
             ctx.runOnServer(() -> openProductList(player, shop, config, modId));
@@ -316,7 +336,7 @@ public final class ProductListEditor {
         player.sendMessage(AdventureTranslator.toNative(lang.getMessageErrorOpeningPartyPc().replace("%error%", e.getMessage() != null ? e.getMessage() : "")));
         ctx.runOnServer(() -> openProductList(player, shop, config, modId));
       }
-    }));
+    })));
 
     template.set(22, backBtn(lang, a -> openProductList(player, shop, config, modId)));
 

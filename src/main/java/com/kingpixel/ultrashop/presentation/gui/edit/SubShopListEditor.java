@@ -36,6 +36,7 @@ public final class SubShopListEditor {
   private SubShopListEditor() {}
 
   public static void openSubShopList(ServerPlayerEntity player, CategoryShop categoryShop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<SubShop> subShops = categoryShop.getSubShops();
@@ -74,14 +75,15 @@ public final class SubShopListEditor {
       lore.add("§a▶ Left click §7→ Change slot");
       lore.add("§c▶ Shift+Right click §7→ Remove sub-shop");
 
-      buttons.add(button(displayStack, "§6§l" + sub.getIdShop(), lore, action -> {
+      buttons.add(button(displayStack, "§6§l" + sub.getIdShop(), lore, guarded(player, modId, action -> {
         if (action.getClickType().name().contains("SHIFT")) {
           categoryShop.getSubShops().remove(index);
           ctx.replaceShop(modId, categoryShop);
           ConfigLoader.saveShop(categoryShop);
+          auditLog(player, "REMOVE_SUBSHOP", categoryShop.getId(), "subShop=" + sub.getIdShop());
           openSubShopList(player, categoryShop, config, modId);
         } else {
-          ChatInputManager.requestInput(player, "Enter slot number for " + sub.getIdShop() + " (0 - 53):", input -> {
+          ChatInputManager.requestInput(player, modId, "Enter slot number for " + sub.getIdShop() + " (0 - 53):", input -> {
             try {
               int slot = Integer.parseInt(input.trim());
               if (slot < 0 || slot > 53) {
@@ -90,6 +92,7 @@ public final class SubShopListEditor {
                 sub.setSlot(slot);
                 ctx.replaceShop(modId, categoryShop);
                 ConfigLoader.saveShop(categoryShop);
+                auditLog(player, "UPDATE_SUBSHOP_SLOT", categoryShop.getId(), "subShop=" + sub.getIdShop() + " slot=" + slot);
               }
             } catch (Exception e) {
               PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
@@ -97,7 +100,7 @@ public final class SubShopListEditor {
             ctx.runOnServer(() -> openSubShopList(player, categoryShop, config, modId));
           });
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -124,6 +127,7 @@ public final class SubShopListEditor {
   }
 
   private static void openShopPickerForCategory(ServerPlayerEntity player, CategoryShop categoryShop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     Set<String> alreadyLinked = categoryShop.getSubShops().stream()
@@ -148,8 +152,8 @@ public final class SubShopListEditor {
         SEP,
         "§a▶ Click §7→ Link to category"
       );
-      buttons.add(button(display.getItemStack(), "§6§l" + shop.getId(), lore, a -> {
-        ChatInputManager.requestInput(player, "Enter slot number for " + shop.getId() + " (0 - 53):", input -> {
+      buttons.add(button(display.getItemStack(), "§6§l" + shop.getId(), lore, guarded(player, modId, a -> {
+        ChatInputManager.requestInput(player, modId, "Enter slot number for " + shop.getId() + " (0 - 53):", input -> {
           try {
             int slot = Integer.parseInt(input.trim());
             if (slot < 0 || slot > 53) {
@@ -158,13 +162,14 @@ public final class SubShopListEditor {
               categoryShop.getSubShops().add(new SubShop(slot, shop.getId()));
               ctx.replaceShop(modId, categoryShop);
               ConfigLoader.saveShop(categoryShop);
+              auditLog(player, "ADD_SUBSHOP", categoryShop.getId(), "subShop=" + shop.getId() + " slot=" + slot);
             }
           } catch (Exception e) {
             PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
           }
           ctx.runOnServer(() -> openSubShopList(player, categoryShop, config, modId));
         });
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();

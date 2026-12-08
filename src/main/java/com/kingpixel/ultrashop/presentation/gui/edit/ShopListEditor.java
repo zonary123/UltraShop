@@ -37,6 +37,7 @@ public final class ShopListEditor {
   private ShopListEditor() {}
 
   public static void openShopList(ServerPlayerEntity player, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<Shop> shops = ctx.getTypedShops(modId);
@@ -111,7 +112,7 @@ public final class ShopListEditor {
 
       ItemModel display = LangConfig.resolve(shop.getDisplayConfig() != null ? shop.getDisplayConfig().getDisplayItem() : null, lang.getGlobalDisplay());
 
-      buttons.add(button(display.getItemStack(), "§6§l" + shop.getId(), lore, action -> {
+      buttons.add(button(display.getItemStack(), "§6§l" + shop.getId(), lore, guarded(player, modId, action -> {
         switch (action.getClickType()) {
           case RIGHT_CLICK, SHIFT_RIGHT_CLICK -> ShopSettingsEditor.openShopSettings(player, shop, config, modId);
           default -> {
@@ -122,7 +123,7 @@ public final class ShopListEditor {
             }
           }
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -137,7 +138,7 @@ public final class ShopListEditor {
       "§7and type (normal, rotation, category) in chat.",
       SEP,
       "§a▶ Click §7→ Create new shop"
-    ), a -> ChatInputManager.requestInput(player, "Enter new shop ID (alphanumeric, no spaces):", inputId -> {
+    ), guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter new shop ID (alphanumeric, no spaces):", inputId -> {
       String cleanId = inputId.trim().toLowerCase().replaceAll("[^a-z0-9_-]", "");
       if (cleanId.isEmpty()) {
         PlayerUtils.sendMessage(player, lang.getEditorInvalidId(), lang.getPrefix(), TypeMessage.CHAT);
@@ -149,7 +150,7 @@ public final class ShopListEditor {
         PlayerUtils.sendMessage(player, lang.getCommandShopAlreadyExists().replace("%shop%", cleanId), lang.getPrefix(), TypeMessage.CHAT);
         return;
       }
-      ctx.runOnServer(() -> ChatInputManager.requestInput(player, "Enter shop type (normal / rotation / category):", inputType -> {
+      ctx.runOnServer(() -> ChatInputManager.requestInput(player, modId, "Enter shop type (normal / rotation / category):", inputType -> {
         String typeStr = inputType.trim().toUpperCase();
         Shop newShop;
         if (typeStr.equals("ROTATION")) {
@@ -171,10 +172,11 @@ public final class ShopListEditor {
 
         ShopOptionsApi op = ShopOptionsApi.builder().modId(modId).path(modId + "/").build();
         ConfigLoader.createShop(op, newShop);
+        auditLog(player, "CREATE_SHOP", cleanId, "type=" + newShop.getType());
         PlayerUtils.sendMessage(player, lang.getCommandShopCreated().replace("%shop%", cleanId), lang.getPrefix(), TypeMessage.CHAT);
         ctx.runOnServer(() -> openShopList(player, config, modId));
       }));
-    })));
+    }))));
 
     new Rectangle(0, 0, 5, 9).apply(template);
 

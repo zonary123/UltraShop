@@ -55,6 +55,7 @@ public final class ShopSettingsEditor {
   private ShopSettingsEditor() {}
 
   public static void openShopSettings(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     ChestTemplate template = ChestTemplate.builder(4).build();
@@ -63,22 +64,24 @@ public final class ShopSettingsEditor {
     template.set(0, button(new ItemStack(Items.NAME_TAG), "§e✎ Name",
       List.of(SEP, "§7Current: §f" + (shop.getDisplayConfig() != null ? shop.getDisplayConfig().getName() : ""), "",
         "§7Internal display name of this shop.", SEP, "§a▶ Click §7→ Set via chat"),
-      a -> ChatInputManager.requestInput(player, "Enter shop name:", input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter shop name:", input -> {
         shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().name(input).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "name=" + input);
         ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
-      })));
+      }))));
 
     template.set(1, button(new ItemStack(Items.OAK_SIGN), "§e✎ Title",
       List.of(SEP, "§7Current: §f" + (shop.getDisplayConfig() != null ? shop.getDisplayConfig().getTitle() : ""), "",
         "§7GUI window title. Use §f%shop% §7for shop id.", SEP, "§a▶ Click §7→ Set via chat"),
-      a -> ChatInputManager.requestInput(player, "Enter GUI title (use %shop%):", input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter GUI title (use %shop%):", input -> {
         shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().title(input).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "title=" + input);
         ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
-      })));
+      }))));
 
     template.set(2, button(new ItemStack((shop.getDisplayConfig() != null && shop.getDisplayConfig().isAutoPlace()) ? Items.LIME_DYE : Items.GRAY_DYE),
       "§eAutoPlace: " + boolIcon(shop.getDisplayConfig() != null && shop.getDisplayConfig().isAutoPlace()),
@@ -86,13 +89,14 @@ public final class ShopSettingsEditor {
         "§7When ON, products fill the grid automatically.",
         "§7When OFF, each product needs a slot number.", SEP,
         "§a▶ Click §7→ Toggle"),
-      a -> {
+      guarded(player, modId, a -> {
         boolean auto = shop.getDisplayConfig() != null && shop.getDisplayConfig().isAutoPlace();
         shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().autoPlace(!auto).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "autoPlace=" + (!auto));
         openShopSettings(player, shop, config, modId);
-      }));
+      })));
 
     int rows = shop.getDisplayConfig() != null ? shop.getDisplayConfig().getRows() : 6;
     template.set(3, button(new ItemStack(Items.OAK_STAIRS, Math.max(1, rows)),
@@ -100,15 +104,16 @@ public final class ShopSettingsEditor {
       List.of(SEP, "§7Current: §f" + rows + " rows §8(" + (rows * 9) + " slots)", "",
         "§7Number of rows in the shop chest GUI.", SEP,
         "§a▶ Left §7→ +1", "§c▶ Right §7→ -1"),
-      a -> {
+      guarded(player, modId, a -> {
         int r = shop.getDisplayConfig() != null ? shop.getDisplayConfig().getRows() : 6;
         if (a.getClickType().name().contains("LEFT")) r = Math.min(r + 1, 6);
         else r = Math.max(r - 1, 1);
         shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().rows(r).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rows=" + r);
         openShopSettings(player, shop, config, modId);
-      }));
+      })));
 
     float globalDiscount = shop.getEconomyConfig() != null ? shop.getEconomyConfig().getGlobalDiscount() : 0f;
     template.set(4, button(new ItemStack(Items.GOLD_INGOT),
@@ -117,15 +122,16 @@ public final class ShopSettingsEditor {
         "§7Applied to ALL buy prices in this shop.",
         "§7Stacks with per-product discounts.", SEP,
         "§a▶ Left §7→ +5%", "§c▶ Right §7→ -5%"),
-      a -> {
+      guarded(player, modId, a -> {
         float gd = shop.getEconomyConfig() != null ? shop.getEconomyConfig().getGlobalDiscount() : 0f;
         if (a.getClickType().name().contains("LEFT")) gd = Math.min(gd + 5f, 100f);
         else gd = Math.max(gd - 5f, 0f);
         shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().globalDiscount(gd).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "globalDiscount=" + gd);
         openShopSettings(player, shop, config, modId);
-      }));
+      })));
 
     {
       var discounts = shop.getEconomyConfig() != null && shop.getEconomyConfig().getDiscounts() != null ? shop.getEconomyConfig().getDiscounts() : Map.<String, Float>of();
@@ -165,24 +171,26 @@ public final class ShopSettingsEditor {
         "§7Sound played when the shop GUI opens.",
         "§7Example: §fminecraft:block.chest.open", SEP,
         "§a▶ Click §7→ Set via chat"),
-      a -> ChatInputManager.requestInput(player, "Enter open sound (e.g. minecraft:block.chest.open):", input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter open sound (e.g. minecraft:block.chest.open):", input -> {
         shop.setSoundConfig(shop.getSoundConfig().toBuilder().soundOpen(input).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "soundOpen=" + input);
         ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
-      })));
+      }))));
 
     String soundClose = shop.getSoundConfig() != null ? shop.getSoundConfig().getSoundClose() : "";
     template.set(10, button(new ItemStack(Items.NOTE_BLOCK), "§e♪ Sound Close",
       List.of(SEP, "§7Current: §f" + orEmpty(soundClose), "",
         "§7Sound played when the shop GUI closes.", SEP,
         "§a▶ Click §7→ Set via chat"),
-      a -> ChatInputManager.requestInput(player, "Enter close sound:", input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter close sound:", input -> {
         shop.setSoundConfig(shop.getSoundConfig().toBuilder().soundClose(input).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "soundClose=" + input);
         ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
-      })));
+      }))));
 
     String closeCommand = shop.getConditionsConfig() != null ? shop.getConditionsConfig().getCloseCommand() : "";
     template.set(11, button(new ItemStack(Items.LEVER), "§e⚙ Close Command",
@@ -190,19 +198,21 @@ public final class ShopSettingsEditor {
         "§7Command that runs when close button is clicked.",
         "§7Use §f%player% §7for the player's name.", SEP,
         "§a▶ Click §7→ Set", "§c▶ Shift §7→ Clear"),
-      a -> {
+      guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT")) {
           shop.setConditionsConfig(shop.getConditionsConfig().toBuilder().closeCommand("").build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "closeCommand=");
           openShopSettings(player, shop, config, modId);
-        } else ChatInputManager.requestInput(player, "Enter close command:", input -> {
+        } else ChatInputManager.requestInput(player, modId, "Enter close command:", input -> {
           shop.setConditionsConfig(shop.getConditionsConfig().toBuilder().closeCommand(input).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "closeCommand=" + input);
           ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
         });
-      }));
+      })));
 
     boolean announceRot = shop.getConditionsConfig() != null && shop.getConditionsConfig().isAnnounceRotation();
     if (shop instanceof RotationShop rotationForAnnounce) {
@@ -215,12 +225,13 @@ public final class ShopSettingsEditor {
             : "§7Broadcasts a message to all players when the shop rotates.",
           SEP,
           "§a▶ Click §7→ Toggle"),
-        a -> {
+        guarded(player, modId, a -> {
           shop.setConditionsConfig(shop.getConditionsConfig().toBuilder().announceRotation(!announceRot).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "announceRotation=" + (!announceRot));
           openShopSettings(player, shop, config, modId);
-        }));
+        })));
     }
 
     String colorProduct = shop.getDisplayConfig() != null ? shop.getDisplayConfig().getColorProduct() : "";
@@ -229,19 +240,21 @@ public final class ShopSettingsEditor {
         "§7Color prefix added to product names.",
         "§7Example: §6&6 §7→ gold text", SEP,
         "§a▶ Click §7→ Set", "§c▶ Shift §7→ Clear"),
-      a -> {
+      guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT")) {
           shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().colorProduct("").build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "colorProduct=");
           openShopSettings(player, shop, config, modId);
-        } else ChatInputManager.requestInput(player, "Enter color prefix (e.g. &6, <#ff0000>):", input -> {
+        } else ChatInputManager.requestInput(player, modId, "Enter color prefix (e.g. &6, <#ff0000>):", input -> {
           shop.setDisplayConfig(shop.getDisplayConfig().toBuilder().colorProduct(input).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "colorProduct=" + input);
           ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
         });
-      }));
+      })));
 
     {
       var openConditions = shop.getConditionsConfig() != null && shop.getConditionsConfig().getOpenConditions() != null ? shop.getConditionsConfig().getOpenConditions() : List.<Condition>of();
@@ -268,21 +281,23 @@ public final class ShopSettingsEditor {
         List.of(SEP, "§7Current: §f" + truncate(webhook, 45), "",
           "§7Discord webhook URL for notifications.", SEP,
           "§a▶ Click §7→ Set via chat", "§c▶ Shift §7→ Clear"),
-        a -> {
+        guarded(player, modId, a -> {
           if (a.getClickType().name().contains("SHIFT")) {
             shop.setWebhookUrl("");
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "webhookUrl=");
             openShopSettings(player, shop, config, modId);
           } else {
-            ChatInputManager.requestInput(player, "Enter webhook URL:", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter webhook URL:", input -> {
               shop.setWebhookUrl(input);
               ctx.replaceShop(modId, shop);
               ConfigLoader.saveShop(shop);
+              auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "webhookUrl=updated");
               ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
             });
           }
-        }));
+        })));
     }
 
     {
@@ -292,12 +307,13 @@ public final class ShopSettingsEditor {
         List.of(SEP, "§7Current: " + boolIcon(maintenance), "",
           "§7When ON, players cannot open this shop.", SEP,
           "§a▶ Click §7→ Toggle"),
-        a -> {
+        guarded(player, modId, a -> {
           shop.setMaintenance(!maintenance);
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "maintenance=" + (!maintenance));
           openShopSettings(player, shop, config, modId);
-        }));
+        })));
     }
 
     {
@@ -308,15 +324,16 @@ public final class ShopSettingsEditor {
         List.of(SEP, "§7Current: §f" + displayStr, "",
           "§7Icon representing this shop in menus.", SEP,
           "§a▶ Click §7→ Set to item in hand", "§e▶ Right Click §7→ Set via chat"),
-        a -> {
+        guarded(player, modId, a -> {
           switch (a.getClickType()) {
             case RIGHT_CLICK, SHIFT_RIGHT_CLICK ->
-              ChatInputManager.requestInput(player, "Enter display item ID (e.g. minecraft:diamond):", input -> {
+              ChatInputManager.requestInput(player, modId, "Enter display item ID (e.g. minecraft:diamond):", input -> {
                 ItemModel newItem = new ItemModel(input);
                 DisplayConfig dc = shop.getDisplayConfig() != null ? shop.getDisplayConfig() : DisplayConfig.builder().build();
                 shop.setDisplayConfig(dc.toBuilder().displayItem(newItem).build());
                 ctx.replaceShop(modId, shop);
                 ConfigLoader.saveShop(shop);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "displayItem=" + input);
                 ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
               });
             default -> {
@@ -328,13 +345,14 @@ public final class ShopSettingsEditor {
                 shop.setDisplayConfig(dc.toBuilder().displayItem(newItem).build());
                 ctx.replaceShop(modId, shop);
                 ConfigLoader.saveShop(shop);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "displayItem=" + itemId);
                 openShopSettings(player, shop, config, modId);
               } else {
                 PlayerUtils.sendMessage(player, lang.getEditorHoldItemInHand(), lang.getPrefix(), TypeMessage.CHAT);
               }
             }
           }
-        }));
+        })));
     }
 
     if (shop instanceof NormalShop || shop instanceof RotationShop) {
@@ -377,7 +395,7 @@ public final class ShopSettingsEditor {
       rotLore.add("§c▶ Shift §7→ Remove rotation (back to NORMAL)");
 
       template.set(18, button(new ItemStack(Items.REPEATER), "§d⟳ Rotation Schedule", rotLore,
-        a -> {
+        guarded(player, modId, a -> {
           switch (a.getClickType()) {
             case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
               if (shop instanceof RotationShop r) {
@@ -393,29 +411,32 @@ public final class ShopSettingsEditor {
                 normal.setProducts(new ArrayList<>(r.getProducts()));
                 ctx.replaceShop(modId, normal);
                 ConfigLoader.saveShop(normal);
+                auditLog(player, "CHANGE_SHOP_TYPE", shop.getId(), "newType=NORMAL");
                 openShopSettings(player, normal, config, modId);
               }
             }
-            case RIGHT_CLICK -> ChatInputManager.requestInput(player, "Enter rotation amount:", input -> {
+            case RIGHT_CLICK -> ChatInputManager.requestInput(player, modId, "Enter rotation amount:", input -> {
               try {
                 int amt = Integer.parseInt(input);
                 if (shop instanceof RotationShop r) {
                   r.setRotationAmount(amt);
                   ctx.replaceShop(modId, r);
                   ConfigLoader.saveShop(r);
+                  auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rotationAmount=" + amt);
                   ctx.runOnServer(() -> openShopSettings(player, r, config, modId));
                 } else if (shop instanceof NormalShop n) {
                   RotationShop rotation = newRotationFrom(shop, n.getProducts());
                   rotation.setRotationAmount(amt);
                   ctx.replaceShop(modId, rotation);
                   ConfigLoader.saveShop(rotation);
+                  auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "type=ROTATION rotationAmount=" + amt);
                   ctx.runOnServer(() -> openShopSettings(player, rotation, config, modId));
                 }
               } catch (NumberFormatException e) {
                 sendConfiguredMessage(player, lang.getMessageInvalidNumber().replace("%input%", input));
               }
             });
-            case MIDDLE_CLICK -> ChatInputManager.requestInput(player, "Enter cron (e.g. 0 18 * * 5):", input -> {
+            case MIDDLE_CLICK -> ChatInputManager.requestInput(player, modId, "Enter cron (e.g. 0 18 * * 5):", input -> {
               try {
                 CronExpression.parse(input);
               } catch (Exception e) {
@@ -426,16 +447,18 @@ public final class ShopSettingsEditor {
                 r.setScheduler(new CronScheduler(input));
                 ctx.replaceShop(modId, r);
                 ConfigLoader.saveShop(r);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "cron=" + input);
                 ctx.runOnServer(() -> openShopSettings(player, r, config, modId));
               } else if (shop instanceof NormalShop n) {
                 RotationShop rotation = newRotationFrom(shop, n.getProducts());
                 rotation.setScheduler(new CronScheduler(input));
                 ctx.replaceShop(modId, rotation);
                 ConfigLoader.saveShop(rotation);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "type=ROTATION cron=" + input);
                 ctx.runOnServer(() -> openShopSettings(player, rotation, config, modId));
               }
             });
-            default -> ChatInputManager.requestInput(player, "Enter interval (e.g. 30m, 1h, 12h, 7d):", input -> {
+            default -> ChatInputManager.requestInput(player, modId, "Enter interval (e.g. 30m, 1h, 12h, 7d):", input -> {
               try {
                 new DurationScheduler(input);
               } catch (Exception e) {
@@ -446,17 +469,19 @@ public final class ShopSettingsEditor {
                 r.setScheduler(new DurationScheduler(input));
                 ctx.replaceShop(modId, r);
                 ConfigLoader.saveShop(r);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "interval=" + input);
                 ctx.runOnServer(() -> openShopSettings(player, r, config, modId));
               } else if (shop instanceof NormalShop n) {
                 RotationShop rotation = newRotationFrom(shop, n.getProducts());
                 rotation.setScheduler(new DurationScheduler(input));
                 ctx.replaceShop(modId, rotation);
                 ConfigLoader.saveShop(rotation);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "type=ROTATION interval=" + input);
                 ctx.runOnServer(() -> openShopSettings(player, rotation, config, modId));
               }
             });
           }
-        }));
+        })));
     }
 
     if (shop instanceof RotationShop rotationShop) {
@@ -480,7 +505,7 @@ public final class ShopSettingsEditor {
           "§fGUILD  §7— shared rotation catalog per guild.",
           SEP,
           "§a▶ Click §7→ Cycle scope (GLOBAL -> PLAYER -> GUILD)"),
-        a -> {
+        guarded(player, modId, a -> {
           RotationScope nextScope;
           if (scope == RotationScope.GLOBAL) nextScope = RotationScope.PLAYER;
           else if (scope == RotationScope.PLAYER) nextScope = RotationScope.GUILD;
@@ -489,8 +514,9 @@ public final class ShopSettingsEditor {
           rotationShop.setRotationScope(nextScope);
           ctx.replaceShop(modId, rotationShop);
           ConfigLoader.saveShop(rotationShop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", rotationShop.getId(), "rotationScope=" + nextScope);
           openShopSettings(player, rotationShop, config, modId);
-        }));
+        })));
 
       int maxSlot = rows * 9 - 1;
       List<Integer> currentSlots = rotationShop.getRotationSlots() != null
@@ -507,14 +533,15 @@ public final class ShopSettingsEditor {
       slotsLore.add("§c▶ Shift §7→ Clear fixed slots");
 
       template.set(22, button(new ItemStack(Items.CHEST), "§b⟳ Fixed Rotation Slots", slotsLore,
-        a -> {
+        guarded(player, modId, a -> {
           if (a.getClickType().name().contains("SHIFT")) {
             rotationShop.getRotationSlots().clear();
             ctx.replaceShop(modId, rotationShop);
             ConfigLoader.saveShop(rotationShop);
+            auditLog(player, "UPDATE_SHOP_SETTINGS", rotationShop.getId(), "rotationSlots=[]");
             openShopSettings(player, rotationShop, config, modId);
           } else {
-            ChatInputManager.requestInput(player, "Enter fixed slots separated by commas (e.g. 10,11,12):", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter fixed slots separated by commas (e.g. 10,11,12):", input -> {
               List<Integer> slots = parseSlotList(input, maxSlot);
               if (slots == null) {
                 PlayerUtils.sendMessage(player, lang.getEditorInvalidSlotsInput().replace("%max%", String.valueOf(maxSlot)), lang.getPrefix(), TypeMessage.CHAT);
@@ -522,11 +549,12 @@ public final class ShopSettingsEditor {
                 rotationShop.setRotationSlots(slots);
                 ctx.replaceShop(modId, rotationShop);
                 ConfigLoader.saveShop(rotationShop);
+                auditLog(player, "UPDATE_SHOP_SETTINGS", rotationShop.getId(), "rotationSlots=" + slots);
               }
               ctx.runOnServer(() -> openShopSettings(player, rotationShop, config, modId));
             });
           }
-        }));
+        })));
     }
 
     template.set(17, button(new ItemStack(Items.COMPASS), "§e⚙ Shop Type: §f" + shop.getType(),
@@ -552,14 +580,15 @@ public final class ShopSettingsEditor {
           "§7Examples: §f24h§7, §f12h§7, or §f0 0 * * * §7(midnight).",
           SEP,
           "§a▶ Click §7→ Set via chat"),
-        a -> ChatInputManager.requestInput(player, "Enter daily sell reset cooldown (e.g. 24h, 12h, 0 0 * * *):", input -> {
+        guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, "Enter daily sell reset cooldown (e.g. 24h, 12h, 0 0 * * *):", input -> {
           if (input != null && !input.isBlank()) {
             absShop.setDailySellResetCooldown(input.trim());
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "dailySellResetCooldown=" + input.trim());
           }
           ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
-        })));
+        }))));
     }
 
     {
@@ -582,16 +611,17 @@ public final class ShopSettingsEditor {
 
       template.set(20, button(new ItemStack(Items.CHEST_MINECART), "§e⚙ Daily Sell Limits §7(" + dailyLimits.size() + ")",
         limitsLore,
-        a -> {
+        guarded(player, modId, a -> {
           if (a.getClickType().name().contains("SHIFT")) {
             if (absShop.getDailySellLimits() != null) {
               absShop.getDailySellLimits().clear();
             }
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "dailySellLimits=cleared");
             openShopSettings(player, shop, config, modId);
           } else {
-            ChatInputManager.requestInput(player, "Enter limit (format: economy:limit or economy:currency:limit, e.g. dollars:5000):", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter limit (format: economy:limit or economy:currency:limit, e.g. dollars:5000):", input -> {
               if (input != null && !input.isBlank()) {
                 String[] parts = input.split(":");
                 if (parts.length >= 2) {
@@ -611,6 +641,7 @@ public final class ShopSettingsEditor {
                       absShop.getDailySellLimits().put(limitKey, limitVal);
                       ctx.replaceShop(modId, shop);
                       ConfigLoader.saveShop(shop);
+                      auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "dailySellLimit " + limitKey + "=" + fmt(limitVal));
                     }
                   } catch (Exception e) {
                     PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
@@ -622,7 +653,7 @@ public final class ShopSettingsEditor {
               ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
             });
           }
-        }));
+        })));
     }
 
     {
@@ -660,13 +691,14 @@ public final class ShopSettingsEditor {
       template.set(23, button(new ItemStack(closeOnBack ? Items.ENDER_EYE : Items.ENDER_PEARL),
         "§e🚪 Close On Back: " + (closeOnBack ? "§aEnabled" : "§cDisabled"),
         closeOnBackLore,
-        action -> {
+        guarded(player, modId, action -> {
           DisplayConfig dc = shop.getDisplayConfig() != null ? shop.getDisplayConfig() : DisplayConfig.builder().build();
           shop.setDisplayConfig(dc.toBuilder().closeOnBack(!closeOnBack).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "closeOnBack=" + (!closeOnBack));
           openShopSettings(player, shop, config, modId);
-        }));
+        })));
     }
 
     template.set(31, backBtn(lang, a -> ShopListEditor.openShopList(player, config, modId)));
@@ -678,20 +710,24 @@ public final class ShopSettingsEditor {
   }
 
   public static void openConditionsList(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     var openConditions = shop.getConditionsConfig() != null && shop.getConditionsConfig().getOpenConditions() != null
       ? shop.getConditionsConfig().getOpenConditions() : List.<Condition>of();
     List<Condition> mutable = new ArrayList<>(openConditions);
     String title = "Open Conditions: " + shop.getId();
     ConditionListMenu.open(player, mutable, title, updated -> {
+      if (!requireEditorPermission(player, modId)) return;
       shop.setConditionsConfig(shop.getConditionsConfig().toBuilder().openConditions(updated != null ? updated : new ArrayList<>()).build());
       ctx.replaceShop(modId, shop);
       ConfigLoader.saveShop(shop);
+      auditLog(player, "UPDATE_SHOP_CONDITIONS", shop.getId(), "count=" + (updated != null ? updated.size() : 0));
       ctx.runOnServer(() -> openShopSettings(player, shop, config, modId));
     });
   }
 
   public static void openRectangleEditor(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     DisplayConfig dc = shop.getDisplayConfig() != null ? shop.getDisplayConfig() : DisplayConfig.builder().build();
@@ -701,47 +737,51 @@ public final class ShopSettingsEditor {
 
     template.set(10, button(new ItemStack(Items.OAK_STAIRS), "§eStart Row: §f" + rect.getStartRow(),
       List.of(SEP, "§7Row where the auto-place grid starts (0-5).", SEP, "§a▶ Left §7→ +1", "§c▶ Right §7→ -1"),
-      a -> {
+      guarded(player, modId, a -> {
         int val = a.getClickType().name().contains("LEFT") ? Math.min(rect.getStartRow() + 1, 5) : Math.max(rect.getStartRow() - 1, 0);
         rect.setStartRow(val);
         shop.setDisplayConfig(dc.toBuilder().rectangle(rect).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rectangle.startRow=" + val);
         openRectangleEditor(player, shop, config, modId);
-      }));
+      })));
 
     template.set(12, button(new ItemStack(Items.OAK_STAIRS), "§eStart Column: §f" + rect.getStartColumn(),
       List.of(SEP, "§7Column where the auto-place grid starts (0-8).", SEP, "§a▶ Left §7→ +1", "§c▶ Right §7→ -1"),
-      a -> {
+      guarded(player, modId, a -> {
         int val = a.getClickType().name().contains("LEFT") ? Math.min(rect.getStartColumn() + 1, 8) : Math.max(rect.getStartColumn() - 1, 0);
         rect.setStartColumn(val);
         shop.setDisplayConfig(dc.toBuilder().rectangle(rect).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rectangle.startColumn=" + val);
         openRectangleEditor(player, shop, config, modId);
-      }));
+      })));
 
     template.set(14, button(new ItemStack(Items.COMPASS), "§eLength (rows): §f" + rect.getLength(),
       List.of(SEP, "§7Number of rows in the grid.", SEP, "§a▶ Left §7→ +1", "§c▶ Right §7→ -1"),
-      a -> {
+      guarded(player, modId, a -> {
         int val = a.getClickType().name().contains("LEFT") ? Math.min(rect.getLength() + 1, 6) : Math.max(rect.getLength() - 1, 1);
         rect.setLength(val);
         shop.setDisplayConfig(dc.toBuilder().rectangle(rect).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rectangle.length=" + val);
         openRectangleEditor(player, shop, config, modId);
-      }));
+      })));
 
     template.set(16, button(new ItemStack(Items.COMPASS), "§eWidth (cols): §f" + rect.getWidth(),
       List.of(SEP, "§7Number of columns in the grid.", SEP, "§a▶ Left §7→ +1", "§c▶ Right §7→ -1"),
-      a -> {
+      guarded(player, modId, a -> {
         int val = a.getClickType().name().contains("LEFT") ? Math.min(rect.getWidth() + 1, 9) : Math.max(rect.getWidth() - 1, 1);
         rect.setWidth(val);
         shop.setDisplayConfig(dc.toBuilder().rectangle(rect).build());
         ctx.replaceShop(modId, shop);
         ConfigLoader.saveShop(shop);
+        auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "rectangle.width=" + val);
         openRectangleEditor(player, shop, config, modId);
-      }));
+      })));
 
     template.set(22, backBtn(lang, a -> openShopSettings(player, shop, config, modId)));
 
@@ -753,6 +793,7 @@ public final class ShopSettingsEditor {
   }
 
   public static void openPermissionDiscountsEditor(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     Map<String, Float> discounts = shop.getEconomyConfig() != null && shop.getEconomyConfig().getDiscounts() != null
@@ -770,28 +811,30 @@ public final class ShopSettingsEditor {
         "§a▶ Left click §7→ Edit percentage",
         "§c▶ Shift+Right click §7→ Remove"
       );
-      buttons.add(button(new ItemStack(Items.PAPER), "§e" + perm, lore, a -> {
+      buttons.add(button(new ItemStack(Items.PAPER), "§e" + perm, lore, guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT")) {
           discounts.remove(perm);
           shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().discounts(discounts).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "removedDiscount=" + perm);
           openPermissionDiscountsEditor(player, shop, config, modId);
         } else {
-          ChatInputManager.requestInput(player, "Enter discount percentage for " + perm + " (0 - 100):", input -> {
+          ChatInputManager.requestInput(player, modId, "Enter discount percentage for " + perm + " (0 - 100):", input -> {
             try {
-              float newDiscount = Float.parseFloat(input.trim());
-              discounts.put(perm, Math.max(0f, Math.min(100f, newDiscount)));
+              float newDiscount = Math.max(0f, Math.min(100f, Float.parseFloat(input.trim())));
+              discounts.put(perm, newDiscount);
               shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().discounts(discounts).build());
               ctx.replaceShop(modId, shop);
               ConfigLoader.saveShop(shop);
+              auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "discount " + perm + "=" + newDiscount);
             } catch (Exception e) {
               PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
             }
             ctx.runOnServer(() -> openPermissionDiscountsEditor(player, shop, config, modId));
           });
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -805,24 +848,25 @@ public final class ShopSettingsEditor {
       "§7(e.g. group.vip -> 15.0%)",
       SEP,
       "§a▶ Click §7→ Add"
-    ), a -> {
-      ChatInputManager.requestInput(player, "Enter permission node (e.g. group.vip):", permInput -> {
+    ), guarded(player, modId, a -> {
+      ChatInputManager.requestInput(player, modId, "Enter permission node (e.g. group.vip):", permInput -> {
         String cleanPerm = permInput.trim();
         if (cleanPerm.isEmpty()) return;
-        ChatInputManager.requestInput(player, "Enter discount percentage (0 - 100):", valInput -> {
+        ChatInputManager.requestInput(player, modId, "Enter discount percentage (0 - 100):", valInput -> {
           try {
-            float val = Float.parseFloat(valInput.trim());
-            discounts.put(cleanPerm, Math.max(0f, Math.min(100f, val)));
+            float val = Math.max(0f, Math.min(100f, Float.parseFloat(valInput.trim())));
+            discounts.put(cleanPerm, val);
             shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().discounts(discounts).build());
             ctx.replaceShop(modId, shop);
             ConfigLoader.saveShop(shop);
+            auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "addedDiscount " + cleanPerm + "=" + val);
           } catch (Exception e) {
             PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", valInput), lang.getPrefix(), TypeMessage.CHAT);
           }
           ctx.runOnServer(() -> openPermissionDiscountsEditor(player, shop, config, modId));
         });
       });
-    }));
+    })));
 
     new Rectangle(0, 0, 5, 9).apply(template);
 
@@ -834,6 +878,7 @@ public final class ShopSettingsEditor {
   }
 
   public static void openEconomiesEditor(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     LinkedHashSet<EconomyUse> economies = shop.getEconomyConfig() != null && shop.getEconomyConfig().getEconomies() != null
@@ -851,15 +896,16 @@ public final class ShopSettingsEditor {
         SEP,
         (economies.size() > 1 ? "§c▶ Shift+Right click §7→ Remove" : "§8Cannot remove last remaining economy")
       );
-      buttons.add(button(new ItemStack(Items.GOLD_INGOT), "§e" + eco.getEconomyId(), lore, a -> {
+      buttons.add(button(new ItemStack(Items.GOLD_INGOT), "§e" + eco.getEconomyId(), lore, guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT") && economies.size() > 1) {
           economies.remove(eco);
           shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().economies(economies).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "removedEconomy=" + eco.getEconomyId() + ":" + eco.getCurrency());
           openEconomiesEditor(player, shop, config, modId);
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -874,8 +920,8 @@ public final class ShopSettingsEditor {
       "§7(e.g. impactor:dollars or vault:vault)",
       SEP,
       "§a▶ Click §7→ Add"
-    ), a -> {
-      ChatInputManager.requestInput(player, "Enter economy in format 'id:currency' (e.g. impactor:dollars):", input -> {
+    ), guarded(player, modId, a -> {
+      ChatInputManager.requestInput(player, modId, "Enter economy in format 'id:currency' (e.g. impactor:dollars):", input -> {
         String[] parts = input.trim().split(":", 2);
         if (parts.length < 2) {
           PlayerUtils.sendMessage(player, lang.getEditorInvalidKeyValueFormat(), lang.getPrefix(), TypeMessage.CHAT);
@@ -884,10 +930,11 @@ public final class ShopSettingsEditor {
           shop.setEconomyConfig(shop.getEconomyConfig().toBuilder().economies(economies).build());
           ctx.replaceShop(modId, shop);
           ConfigLoader.saveShop(shop);
+          auditLog(player, "UPDATE_SHOP_SETTINGS", shop.getId(), "addedEconomy=" + parts[0].trim() + ":" + parts[1].trim());
         }
         ctx.runOnServer(() -> openEconomiesEditor(player, shop, config, modId));
       });
-    }));
+    })));
 
     new Rectangle(0, 0, 5, 9).apply(template);
 
@@ -929,6 +976,7 @@ public final class ShopSettingsEditor {
   }
 
   private static void openShopTypeSelector(ServerPlayerEntity player, Shop shop, ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     ChestTemplate template = ChestTemplate.builder(3).build();
 
@@ -955,14 +1003,17 @@ public final class ShopSettingsEditor {
       .with(DataComponentTypes.CUSTOM_NAME, AdventureTranslator.toNative("§b§lNORMAL SHOP"))
       .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(normalLore)))
       .onClick(a -> {
+        if (!requireEditorPermission(player, modId)) return;
         if (shop instanceof NormalShop) return;
         if (shop instanceof RotationShop r) {
           Shop newShop = demoteToNormal(r);
           ctx.replaceShop(modId, newShop);
           ConfigLoader.saveShop(newShop);
+          auditLog(player, "CHANGE_SHOP_TYPE", newShop.getId(), "oldType=ROTATION newType=NORMAL");
           openShopSettings(player, newShop, config, modId);
         } else if (shop instanceof CategoryShop c) {
           Runnable proceed = () -> {
+            if (!requireEditorPermission(player, modId)) return;
             NormalShop n = new NormalShop();
             n.setId(c.getId());
             n.setFilePath(c.getFilePath());
@@ -975,10 +1026,11 @@ public final class ShopSettingsEditor {
             n.setProducts(new ArrayList<>());
             ctx.replaceShop(modId, n);
             ConfigLoader.saveShop(n);
+            auditLog(player, "CHANGE_SHOP_TYPE", n.getId(), "oldType=CATEGORY newType=NORMAL");
             openShopSettings(player, n, config, modId);
           };
           if (c.getSubShops() != null && !c.getSubShops().isEmpty()) {
-            openConfirmation(player, "§c§lLose Sub-Shops?", "§7Changing to Normal will delete §e" + c.getSubShops().size() + "§7 sub-shops.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
+            openConfirmation(player, modId, "§c§lLose Sub-Shops?", "§7Changing to Normal will delete §e" + c.getSubShops().size() + "§7 sub-shops.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
           } else {
             proceed.run();
           }
@@ -1002,14 +1054,17 @@ public final class ShopSettingsEditor {
       .with(DataComponentTypes.CUSTOM_NAME, AdventureTranslator.toNative("§b§lROTATION SHOP"))
       .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(rotationLore)))
       .onClick(a -> {
+        if (!requireEditorPermission(player, modId)) return;
         if (shop instanceof RotationShop) return;
         if (shop instanceof NormalShop n) {
           Shop newShop = promoteToRotation(n, Scheduler.defaultScheduler(), 3);
           ctx.replaceShop(modId, newShop);
           ConfigLoader.saveShop(newShop);
+          auditLog(player, "CHANGE_SHOP_TYPE", newShop.getId(), "oldType=NORMAL newType=ROTATION");
           openShopSettings(player, newShop, config, modId);
         } else if (shop instanceof CategoryShop c) {
           Runnable proceed = () -> {
+            if (!requireEditorPermission(player, modId)) return;
             RotationShop r = new RotationShop();
             r.setId(c.getId());
             r.setFilePath(c.getFilePath());
@@ -1024,10 +1079,11 @@ public final class ShopSettingsEditor {
             r.setScheduler(Scheduler.defaultScheduler());
             ctx.replaceShop(modId, r);
             ConfigLoader.saveShop(r);
+            auditLog(player, "CHANGE_SHOP_TYPE", r.getId(), "oldType=CATEGORY newType=ROTATION");
             openShopSettings(player, r, config, modId);
           };
           if (c.getSubShops() != null && !c.getSubShops().isEmpty()) {
-            openConfirmation(player, "§c§lLose Sub-Shops?", "§7Changing to Rotation will delete §e" + c.getSubShops().size() + "§7 sub-shops.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
+            openConfirmation(player, modId, "§c§lLose Sub-Shops?", "§7Changing to Rotation will delete §e" + c.getSubShops().size() + "§7 sub-shops.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
           } else {
             proceed.run();
           }
@@ -1051,9 +1107,11 @@ public final class ShopSettingsEditor {
       .with(DataComponentTypes.CUSTOM_NAME, AdventureTranslator.toNative("§b§lCATEGORY SHOP"))
       .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(categoryLore)))
       .onClick(a -> {
+        if (!requireEditorPermission(player, modId)) return;
         if (shop instanceof CategoryShop) return;
         if (shop instanceof NormalShop n) {
           Runnable proceed = () -> {
+            if (!requireEditorPermission(player, modId)) return;
             CategoryShop c = new CategoryShop();
             c.setId(n.getId());
             c.setFilePath(n.getFilePath());
@@ -1066,15 +1124,17 @@ public final class ShopSettingsEditor {
             c.setSubShops(new ArrayList<>());
             ctx.replaceShop(modId, c);
             ConfigLoader.saveShop(c);
+            auditLog(player, "CHANGE_SHOP_TYPE", c.getId(), "oldType=NORMAL newType=CATEGORY");
             openShopSettings(player, c, config, modId);
           };
           if (n.getProducts() != null && !n.getProducts().isEmpty()) {
-            openConfirmation(player, "§c§lLose Products?", "§7Changing to Category will delete §e" + n.getProducts().size() + "§7 products.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
+            openConfirmation(player, modId, "§c§lLose Products?", "§7Changing to Category will delete §e" + n.getProducts().size() + "§7 products.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
           } else {
             proceed.run();
           }
         } else if (shop instanceof RotationShop r) {
           Runnable proceed = () -> {
+            if (!requireEditorPermission(player, modId)) return;
             CategoryShop c = new CategoryShop();
             c.setId(r.getId());
             c.setFilePath(r.getFilePath());
@@ -1087,10 +1147,11 @@ public final class ShopSettingsEditor {
             c.setSubShops(new ArrayList<>());
             ctx.replaceShop(modId, c);
             ConfigLoader.saveShop(c);
+            auditLog(player, "CHANGE_SHOP_TYPE", c.getId(), "oldType=ROTATION newType=CATEGORY");
             openShopSettings(player, c, config, modId);
           };
           if (r.getProducts() != null && !r.getProducts().isEmpty()) {
-            openConfirmation(player, "§c§lLose Products?", "§7Changing to Category will delete §e" + r.getProducts().size() + "§7 products.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
+            openConfirmation(player, modId, "§c§lLose Products?", "§7Changing to Category will delete §e" + r.getProducts().size() + "§7 products.", proceed, () -> openShopTypeSelector(player, shop, config, modId));
           } else {
             proceed.run();
           }
@@ -1108,7 +1169,8 @@ public final class ShopSettingsEditor {
     ctx.runOnServer(() -> UIManager.openUIForcefully(player, page));
   }
 
-  private static void openConfirmation(ServerPlayerEntity player, String title, String warningLore, Runnable onConfirm, Runnable onCancel) {
+  private static void openConfirmation(ServerPlayerEntity player, String modId, String title, String warningLore, Runnable onConfirm, Runnable onCancel) {
+    if (!requireEditorPermission(player, modId)) return;
     ChestTemplate template = ChestTemplate.builder(3).build();
 
     for (int i = 0; i < 27; i++) {
@@ -1135,7 +1197,10 @@ public final class ShopSettingsEditor {
       .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(List.of(
         "§7Click to proceed and delete data."
       ))))
-      .onClick(a -> onConfirm.run())
+      .onClick(a -> {
+        if (!requireEditorPermission(player, modId)) return;
+        onConfirm.run();
+      })
       .build();
     template.set(11, confirmButton);
 

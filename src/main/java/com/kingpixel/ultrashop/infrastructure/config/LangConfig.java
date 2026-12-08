@@ -134,6 +134,11 @@ public class LangConfig {
   private String editorInvalidSlotsInput;
   private String editorInvalidFormat;
   private String editorInvalidKeyValueFormat;
+  private String editorNoPermission;
+  private String editorInvalidPriceNegative;
+  private String editorSellAboveBuyBlocked;
+  private String editorSellOnlyDisabled;
+  private String editorSellPriceExceedsMax;
 
   private List<String> infoProduct;
 
@@ -284,6 +289,11 @@ public class LangConfig {
     editorInvalidSlotsInput = "<#ff6b6b>Invalid slots input. Must be numbers between 0 and %max%";
     editorInvalidFormat = "<#ff6b6b>Invalid format or number: %input%";
     editorInvalidKeyValueFormat = "<#ff6b6b>Invalid format. Use key:value.";
+    editorNoPermission = "<#ff6b6b>You do not have permission to use the shop editor (<#feca57>%permission%<#ff6b6b>).";
+    editorInvalidPriceNegative = "<#ff6b6b>Prices cannot be negative.";
+    editorSellAboveBuyBlocked = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) cannot exceed buy price (<#feca57>%buy%<#ff6b6b>).";
+    editorSellOnlyDisabled = "<#ff6b6b>Sell-only products (buy = 0, sell > 0) are disabled in config.";
+    editorSellPriceExceedsMax = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) exceeds maxSellPrice (<#feca57>%max%<#ff6b6b>).";
 
 
     infoProduct = List.of(
@@ -474,6 +484,11 @@ public class LangConfig {
     if (editorInvalidSlotsInput == null || editorInvalidSlotsInput.isBlank()) editorInvalidSlotsInput = "<#ff6b6b>Invalid slots input. Must be numbers between 0 and %max%";
     if (editorInvalidFormat == null || editorInvalidFormat.isBlank()) editorInvalidFormat = "<#ff6b6b>Invalid format or number: %input%";
     if (editorInvalidKeyValueFormat == null || editorInvalidKeyValueFormat.isBlank()) editorInvalidKeyValueFormat = "<#ff6b6b>Invalid format. Use key:value.";
+    if (editorNoPermission == null || editorNoPermission.isBlank()) editorNoPermission = "<#ff6b6b>You do not have permission to use the shop editor (<#feca57>%permission%<#ff6b6b>).";
+    if (editorInvalidPriceNegative == null || editorInvalidPriceNegative.isBlank()) editorInvalidPriceNegative = "<#ff6b6b>Prices cannot be negative.";
+    if (editorSellAboveBuyBlocked == null || editorSellAboveBuyBlocked.isBlank()) editorSellAboveBuyBlocked = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) cannot exceed buy price (<#feca57>%buy%<#ff6b6b>).";
+    if (editorSellOnlyDisabled == null || editorSellOnlyDisabled.isBlank()) editorSellOnlyDisabled = "<#ff6b6b>Sell-only products (buy = 0, sell > 0) are disabled in config.";
+    if (editorSellPriceExceedsMax == null || editorSellPriceExceedsMax.isBlank()) editorSellPriceExceedsMax = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) exceeds maxSellPrice (<#feca57>%max%<#ff6b6b>).";
 
 
     if (infoProduct == null || infoProduct.isEmpty()) {

@@ -48,6 +48,7 @@ public final class ProductEditor {
 
   public static void openProductEditor(ServerPlayerEntity player, Shop shop, Product product,
                                        ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -140,23 +141,33 @@ public final class ProductEditor {
         "§7Current: §a" + fmt(product.getBuy()),
         product.isBuyable() ? "§a✓ Buyers can purchase this" : "§c✗ Not buyable (price is 0)"
       )))).build());
-    template.set(10, priceBtn("§a+100", product::getBuy, v -> product.setBuy(v), 100, shop, player, product, config, modId));
-    template.set(11, priceBtn("§a+10", product::getBuy, v -> product.setBuy(v), 10, shop, player, product, config, modId));
-    template.set(12, priceBtn("§a+1", product::getBuy, v -> product.setBuy(v), 1, shop, player, product, config, modId));
-    template.set(13, priceBtn("§c-1", product::getBuy, v -> product.setBuy(v), -1, shop, player, product, config, modId));
-    template.set(14, priceBtn("§c-10", product::getBuy, v -> product.setBuy(v), -10, shop, player, product, config, modId));
-    template.set(15, priceBtn("§c-100", product::getBuy, v -> product.setBuy(v), -100, shop, player, product, config, modId));
+    template.set(10, priceBtn("§a+100", product::getBuy, v -> product.setBuy(v), false, 100, shop, player, product, config, modId));
+    template.set(11, priceBtn("§a+10", product::getBuy, v -> product.setBuy(v), false, 10, shop, player, product, config, modId));
+    template.set(12, priceBtn("§a+1", product::getBuy, v -> product.setBuy(v), false, 1, shop, player, product, config, modId));
+    template.set(13, priceBtn("§c-1", product::getBuy, v -> product.setBuy(v), false, -1, shop, player, product, config, modId));
+    template.set(14, priceBtn("§c-10", product::getBuy, v -> product.setBuy(v), false, -10, shop, player, product, config, modId));
+    template.set(15, priceBtn("§c-100", product::getBuy, v -> product.setBuy(v), false, -100, shop, player, product, config, modId));
     template.set(16, button(new ItemStack(Items.OAK_SIGN), "§a✎ Set Exact Buy Price",
       List.of("§7Current: §a" + fmt(product.getBuy()), "", "§7Type a number in chat."),
-      a -> ChatInputManager.requestInput(player, lang.getEditorPromptExactBuyPrice(), input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, lang.getEditorPromptExactBuyPrice(), input -> {
         try {
-          product.setBuy(new BigDecimal(input));
+          BigDecimal newBuy = new BigDecimal(input);
+          BigDecimal oldBuy = product.getBuy() != null ? product.getBuy() : BigDecimal.ZERO;
+          BigDecimal curSell = product.getSell() != null ? product.getSell() : BigDecimal.ZERO;
+          if (!validatePrices(player, newBuy, curSell, config)) {
+            ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
+            return;
+          }
+          product.setBuy(newBuy);
+          auditLog(player, "UPDATE_PRICE", shop.getId(),
+            "product=" + product.getProduct() + " oldBuy=" + fmt(oldBuy) + " newBuy=" + fmt(newBuy)
+              + " oldSell=" + fmt(curSell) + " newSell=" + fmt(curSell));
           ConfigLoader.saveShop(shop);
           ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
         } catch (NumberFormatException e) {
           sendConfiguredMessage(player, lang.getMessageInvalidNumber().replace("%input%", input));
         }
-      })));
+      }))));
 
     template.set(18, GooeyButton.builder().display(new ItemStack(Items.REDSTONE))
       .with(DataComponentTypes.CUSTOM_NAME, AdventureTranslator.toNative("§c§l--- Sell Price ---"))
@@ -165,23 +176,33 @@ public final class ProductEditor {
         product.isSellable() ? "§a✓ Players can sell this" : "§c✗ Not sellable (price is 0)",
         product.canBeSold() ? "" : "§8(commands/pokemon/multi-items can't be sold)"
       )))).build());
-    template.set(19, priceBtn("§a+100", product::getSell, v -> product.setSell(v), 100, shop, player, product, config, modId));
-    template.set(20, priceBtn("§a+10", product::getSell, v -> product.setSell(v), 10, shop, player, product, config, modId));
-    template.set(21, priceBtn("§a+1", product::getSell, v -> product.setSell(v), 1, shop, player, product, config, modId));
-    template.set(22, priceBtn("§c-1", product::getSell, v -> product.setSell(v), -1, shop, player, product, config, modId));
-    template.set(23, priceBtn("§c-10", product::getSell, v -> product.setSell(v), -10, shop, player, product, config, modId));
-    template.set(24, priceBtn("§c-100", product::getSell, v -> product.setSell(v), -100, shop, player, product, config, modId));
+    template.set(19, priceBtn("§a+100", product::getSell, v -> product.setSell(v), true, 100, shop, player, product, config, modId));
+    template.set(20, priceBtn("§a+10", product::getSell, v -> product.setSell(v), true, 10, shop, player, product, config, modId));
+    template.set(21, priceBtn("§a+1", product::getSell, v -> product.setSell(v), true, 1, shop, player, product, config, modId));
+    template.set(22, priceBtn("§c-1", product::getSell, v -> product.setSell(v), true, -1, shop, player, product, config, modId));
+    template.set(23, priceBtn("§c-10", product::getSell, v -> product.setSell(v), true, -10, shop, player, product, config, modId));
+    template.set(24, priceBtn("§c-100", product::getSell, v -> product.setSell(v), true, -100, shop, player, product, config, modId));
     template.set(25, button(new ItemStack(Items.OAK_SIGN), "§c✎ Set Exact Sell Price",
       List.of("§7Current: §c" + fmt(product.getSell()), "", "§7Type a number in chat."),
-      a -> ChatInputManager.requestInput(player, lang.getEditorPromptExactSellPrice(), input -> {
+      guarded(player, modId, a -> ChatInputManager.requestInput(player, modId, lang.getEditorPromptExactSellPrice(), input -> {
         try {
-          product.setSell(new BigDecimal(input));
+          BigDecimal newSell = new BigDecimal(input);
+          BigDecimal curBuy = product.getBuy() != null ? product.getBuy() : BigDecimal.ZERO;
+          BigDecimal oldSell = product.getSell() != null ? product.getSell() : BigDecimal.ZERO;
+          if (!validatePrices(player, curBuy, newSell, config)) {
+            ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
+            return;
+          }
+          product.setSell(newSell);
+          auditLog(player, "UPDATE_PRICE", shop.getId(),
+            "product=" + product.getProduct() + " oldBuy=" + fmt(curBuy) + " newBuy=" + fmt(curBuy)
+              + " oldSell=" + fmt(oldSell) + " newSell=" + fmt(newSell));
           ConfigLoader.saveShop(shop);
           ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
         } catch (NumberFormatException e) {
           sendConfiguredMessage(player, lang.getMessageInvalidNumber().replace("%input%", input));
         }
-      })));
+      }))));
 
     template.set(27, button(new ItemStack(Items.NAME_TAG), "§e✎ Display Name",
       List.of(SEP,
@@ -192,17 +213,19 @@ public final class ProductEditor {
         SEP,
         "§a▶ Click §7→ Set via chat",
         "§c▶ Shift §7→ Clear (use item name)"),
-      a -> {
+      guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT")) {
           product.setDisplayname(null);
+          auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " displayname=null");
           ConfigLoader.saveShop(shop);
           openProductEditor(player, shop, product, config, modId);
-        } else ChatInputManager.requestInput(player, "Enter display name (supports & color codes):", input -> {
+        } else ChatInputManager.requestInput(player, modId, "Enter display name (supports & color codes):", input -> {
           product.setDisplayname(input);
+          auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " displayname=" + input);
           ConfigLoader.saveShop(shop);
           ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
         });
-      }));
+      })));
 
     template.set(28, button(new ItemStack(Items.PAINTING), "§e✎ Display Item",
       List.of(SEP,
@@ -215,28 +238,32 @@ public final class ProductEditor {
         "§a▶ Left §7→ Set from hand",
         "§e▶ Right §7→ Set via chat",
         "§c▶ Shift §7→ Clear"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
             product.setDisplay(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " display=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
-          case RIGHT_CLICK -> ChatInputManager.requestInput(player, "Enter display item ID:", input -> {
+          case RIGHT_CLICK -> ChatInputManager.requestInput(player, modId, "Enter display item ID:", input -> {
             product.setDisplay(input);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " display=" + input);
             ConfigLoader.saveShop(shop);
             ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
           });
           default -> {
             ItemStack hand = player.getMainHandStack();
             if (!hand.isEmpty()) {
-              product.setDisplay(Registries.ITEM.getId(hand.getItem()).toString());
+              String itemId = Registries.ITEM.getId(hand.getItem()).toString();
+              product.setDisplay(itemId);
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " display=" + itemId);
               ConfigLoader.saveShop(shop);
               openProductEditor(player, shop, product, config, modId);
             }
           }
         }
-      }));
+      })));
 
     template.set(29, button(new ItemStack(Items.GOLD_NUGGET), "§e✦ Discount",
       List.of(SEP,
@@ -248,16 +275,19 @@ public final class ProductEditor {
         "§a▶ Left §7→ +5%",
         "§c▶ Right §7→ -5%",
         "§e▶ Shift §7→ Clear"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
             product.setDiscount(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " discount=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
           case LEFT_CLICK -> {
             float c = product.getDiscount() != null ? product.getDiscount() : 0f;
-            product.setDiscount(Math.min(c + 5f, 100f));
+            float next = Math.min(c + 5f, 100f);
+            product.setDiscount(next);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " discount=" + next);
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -265,11 +295,12 @@ public final class ProductEditor {
             float c = product.getDiscount() != null ? product.getDiscount() : 0f;
             float n = Math.max(c - 5f, 0f);
             product.setDiscount(n > 0f ? n : null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " discount=" + (n > 0f ? n : "null"));
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     template.set(30, button(new ItemStack(Boolean.TRUE.equals(product.getOneByOne()) ? Items.IRON_BARS : Items.GRAY_DYE),
       "§eOneByOne: " + boolIcon(Boolean.TRUE.equals(product.getOneByOne())),
@@ -281,11 +312,13 @@ public final class ProductEditor {
         "§7Auto-enabled for pokemon & commands.",
         SEP,
         "§a▶ Click §7→ Toggle"),
-      a -> {
-        product.setOneByOne(Boolean.TRUE.equals(product.getOneByOne()) ? null : true);
+      guarded(player, modId, a -> {
+        Boolean next = Boolean.TRUE.equals(product.getOneByOne()) ? null : true;
+        product.setOneByOne(next);
+        auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " oneByOne=" + next);
         ConfigLoader.saveShop(shop);
         openProductEditor(player, shop, product, config, modId);
-      }));
+      })));
 
     if (shop instanceof RotationShop) {
       template.set(31, button(new ItemStack(Items.RABBIT_FOOT), "§d⟳ Rotation Chance",
@@ -298,27 +331,30 @@ public final class ProductEditor {
           "§a▶ Left §7→ +10",
           "§c▶ Right §7→ -10",
           "§e▶ Shift §7→ Clear (100%)"),
-        a -> {
+        guarded(player, modId, a -> {
           switch (a.getClickType()) {
             case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
               product.setChance(null);
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " chance=null");
               ConfigLoader.saveShop(shop);
               openProductEditor(player, shop, product, config, modId);
             }
             case LEFT_CLICK -> {
               int c = product.getChance() != null ? product.getChance() : 100;
               product.setChance(c + 10);
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " chance=" + (c + 10));
               ConfigLoader.saveShop(shop);
               openProductEditor(player, shop, product, config, modId);
             }
             default -> {
               int c = product.getChance() != null ? product.getChance() : 100;
               product.setChance(Math.max(c - 10, 1));
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " chance=" + Math.max(c - 10, 1));
               ConfigLoader.saveShop(shop);
               openProductEditor(player, shop, product, config, modId);
             }
           }
-        }));
+        })));
     }
 
     template.set(36, button(new ItemStack(Items.IRON_DOOR), "§6⏱ Max Purchases",
@@ -335,12 +371,13 @@ public final class ProductEditor {
         "§c▶ Right §7→ -1",
         "§a▶ Shift+Left §7→ +10",
         "§c▶ Shift+Right §7→ Clear (unlimited)"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_RIGHT_CLICK -> {
             product.setMax(null);
             product.setCooldown(null);
             product.setUuid(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " max=null cooldown=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -349,6 +386,7 @@ public final class ProductEditor {
             if (product.getCooldown() == null) product.setCooldown("60m");
             product.setStockAmount(null);
             product.setStockMode(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " max=" + product.getMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -357,6 +395,7 @@ public final class ProductEditor {
             if (product.getCooldown() == null) product.setCooldown("60m");
             product.setStockAmount(null);
             product.setStockMode(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " max=" + product.getMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -368,11 +407,12 @@ public final class ProductEditor {
               product.setCooldown(null);
               product.setUuid(null);
             }
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " max=" + product.getMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     template.set(37, button(new ItemStack(Items.CLOCK), "§6⏱ Cooldown (duration/cron)",
       List.of(SEP,
@@ -384,10 +424,10 @@ public final class ProductEditor {
         "§a▶ Left §7→ +10m",
         "§c▶ Right §7→ -10m",
         "§e▶ Shift §7→ Set exact via chat"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK ->
-            ChatInputManager.requestInput(player, "Enter cooldown (e.g. 60m, 1d, 0 0 * * *):", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter cooldown (e.g. 60m, 1d, 0 0 * * *):", input -> {
               if (input == null || input.isBlank() || input.equalsIgnoreCase("none")) {
                 product.setCooldown(null);
               } else {
@@ -396,6 +436,7 @@ public final class ProductEditor {
                 product.setStockAmount(null);
                 product.setStockMode(null);
               }
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " cooldown=" + product.getCooldown());
               ConfigLoader.saveShop(shop);
               ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
             });
@@ -404,6 +445,7 @@ public final class ProductEditor {
             if (product.getMax() == null) product.setMax(1);
             product.setStockAmount(null);
             product.setStockMode(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " cooldown=" + product.getCooldown());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -412,11 +454,12 @@ public final class ProductEditor {
             if (product.getMax() == null) product.setMax(1);
             product.setStockAmount(null);
             product.setStockMode(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " cooldown=" + product.getCooldown());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     template.set(38, button(new ItemStack(Items.WRITABLE_BOOK), "§e✎ Change Product ID",
       List.of(SEP,
@@ -432,17 +475,19 @@ public final class ProductEditor {
         SEP,
         "§a▶ Left §7→ Pick from inventory",
         "§e▶ Right §7→ Type in chat"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case RIGHT_CLICK, SHIFT_RIGHT_CLICK ->
-            ChatInputManager.requestInput(player, "Enter product ID (item/pokemon:/command:):", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter product ID (item/pokemon:/command:):", input -> {
+              String oldId = product.getProduct();
               product.setProduct(input);
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "oldProduct=" + oldId + " newProduct=" + input);
               ConfigLoader.saveShop(shop);
               ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
             });
           default -> openInventoryPickerForEdit(player, shop, product, config, modId);
         }
-      }));
+      })));
 
     template.set(39, button(new ItemStack(Items.ITEM_FRAME), "§e⊞ Slot Position",
       List.of(SEP,
@@ -455,27 +500,30 @@ public final class ProductEditor {
         "§a▶ Left §7→ +1",
         "§c▶ Right §7→ -1",
         "§e▶ Shift §7→ Clear (auto)"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
             product.setSlot(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " slot=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
           case LEFT_CLICK -> {
             int c = product.getSlot() != null ? product.getSlot() : 0;
             product.setSlot(Math.min(c + 1, 53));
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " slot=" + product.getSlot());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
           default -> {
             int c = product.getSlot() != null ? product.getSlot() : 0;
             product.setSlot(Math.max(c - 1, 0));
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " slot=" + product.getSlot());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     List<String> loreBtnLore = new ArrayList<>();
     loreBtnLore.add(SEP);
@@ -494,10 +542,11 @@ public final class ProductEditor {
     loreBtnLore.add("§c▶ Shift §7→ Clear all");
 
     template.set(40, button(new ItemStack(Items.BOOK), "§e✎ Lore", loreBtnLore,
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
             product.setLore(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " lore=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -506,19 +555,21 @@ public final class ProductEditor {
               List<String> l = new ArrayList<>(product.getLore());
               l.remove(l.size() - 1);
               product.setLore(l.isEmpty() ? null : l);
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " loreLines=" + l.size());
               ConfigLoader.saveShop(shop);
             }
             openProductEditor(player, shop, product, config, modId);
           }
-          default -> ChatInputManager.requestInput(player, "Enter lore line (supports & colors):", input -> {
+          default -> ChatInputManager.requestInput(player, modId, "Enter lore line (supports & colors):", input -> {
             List<String> l = product.getLore() != null ? new ArrayList<>(product.getLore()) : new ArrayList<>();
             l.add(input);
             product.setLore(l);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " loreLines=" + l.size());
             ConfigLoader.saveShop(shop);
             ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
           });
         }
-      }));
+      })));
 
     {
       int condCount = product.getConditions() != null ? product.getConditions().size() : 0;
@@ -577,11 +628,12 @@ public final class ProductEditor {
         "§c▶ Right §7→ -1 stock",
         "§e▶ Middle §7→ Toggle mode",
         "§c▶ Shift §7→ Disable stock"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK -> {
             product.setStockAmount(null);
             product.setStockMode(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " stock=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -593,6 +645,7 @@ public final class ProductEditor {
             product.setCooldown(null);
             StockMode mode = product.getStockMode();
             product.setStockMode(mode == StockMode.GLOBAL ? StockMode.PLAYER : StockMode.GLOBAL);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " stockMode=" + product.getStockMode());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -602,6 +655,7 @@ public final class ProductEditor {
             if (product.getStockMode() == null) product.setStockMode(StockMode.PLAYER);
             product.setMax(null);
             product.setCooldown(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " stock=" + product.getStockAmount());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -614,11 +668,12 @@ public final class ProductEditor {
               product.setStockAmount(null);
               product.setStockMode(null);
             }
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " stock=" + product.getStockAmount());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     {
       List<PriceEntry> prices = product.getPrices();
@@ -654,12 +709,13 @@ public final class ProductEditor {
         "§c▶ Right §7→ -1",
         "§a▶ Shift+Left §7→ +10",
         "§c▶ Shift+Right §7→ Clear (unlimited)"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_RIGHT_CLICK -> {
             product.setSellMax(null);
             product.setSellCooldown(null);
             product.setSellUuid(null);
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellMax=null");
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -667,6 +723,7 @@ public final class ProductEditor {
             product.setSellMax((product.getSellMax() != null ? product.getSellMax() : 0) + 10);
             if (product.getSellCooldown() == null) product.setSellCooldown("60m");
             if (product.getSellUuid() == null) product.setSellUuid(UUID.randomUUID());
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellMax=" + product.getSellMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -674,6 +731,7 @@ public final class ProductEditor {
             product.setSellMax((product.getSellMax() != null ? product.getSellMax() : 0) + 1);
             if (product.getSellCooldown() == null) product.setSellCooldown("60m");
             if (product.getSellUuid() == null) product.setSellUuid(UUID.randomUUID());
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellMax=" + product.getSellMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
@@ -685,11 +743,12 @@ public final class ProductEditor {
               product.setSellCooldown(null);
               product.setSellUuid(null);
             }
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellMax=" + product.getSellMax());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     template.set(47, button(new ItemStack(Items.CLOCK), "§6⏱ Sell Cooldown (duration/cron)",
       List.of(SEP,
@@ -701,30 +760,33 @@ public final class ProductEditor {
         "§a▶ Left §7→ +10m",
         "§c▶ Right §7→ -10m",
         "§e▶ Shift §7→ Set exact via chat"),
-      a -> {
+      guarded(player, modId, a -> {
         switch (a.getClickType()) {
           case SHIFT_LEFT_CLICK, SHIFT_RIGHT_CLICK ->
-            ChatInputManager.requestInput(player, "Enter sell cooldown (e.g. 60m, 1d, 0 0 * * *):", input -> {
+            ChatInputManager.requestInput(player, modId, "Enter sell cooldown (e.g. 60m, 1d, 0 0 * * *):", input -> {
               if (input == null || input.isBlank() || input.equalsIgnoreCase("none")) {
                 product.setSellCooldown(null);
               } else {
                 product.setSellCooldown(input.trim());
               }
+              auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellCooldown=" + product.getSellCooldown());
               ConfigLoader.saveShop(shop);
               ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
             });
           case LEFT_CLICK -> {
             product.setSellCooldown(addMinutesToCooldown(product.getSellCooldown(), 10));
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellCooldown=" + product.getSellCooldown());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
           default -> {
             product.setSellCooldown(addMinutesToCooldown(product.getSellCooldown(), -10));
+            auditLog(player, "UPDATE_PRODUCT", shop.getId(), "product=" + product.getProduct() + " sellCooldown=" + product.getSellCooldown());
             ConfigLoader.saveShop(shop);
             openProductEditor(player, shop, product, config, modId);
           }
         }
-      }));
+      })));
 
     template.set(49, backBtn(lang, a -> ProductListEditor.openProductList(player, shop, config, modId)));
 
@@ -736,17 +798,21 @@ public final class ProductEditor {
 
   public static void openProductConditionsList(ServerPlayerEntity player, Shop shop, Product product,
                                                ShopConfig config, String modId, boolean isVisibility) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     List<Condition> conditions = isVisibility ? product.getVisibilityConditions() : product.getConditions();
     List<Condition> mutable = conditions != null ? new ArrayList<>(conditions) : new ArrayList<>();
     String label = isVisibility ? "Visibility" : "Buy";
     String title = label + " Conditions: " + truncate(product.getProduct(), 15);
     ConditionListMenu.open(player, mutable, title, updated -> {
+      if (!requireEditorPermission(player, modId)) return;
       if (isVisibility) {
         product.setVisibilityConditions(updated == null || updated.isEmpty() ? null : updated);
       } else {
         product.setConditions(updated == null || updated.isEmpty() ? null : updated);
       }
+      auditLog(player, "UPDATE_PRODUCT_CONDITIONS", shop.getId(),
+        "product=" + product.getProduct() + " type=" + label + " count=" + (updated != null ? updated.size() : 0));
       ConfigLoader.saveShop(shop);
       ctx.runOnServer(() -> openProductEditor(player, shop, product, config, modId));
     });
@@ -754,6 +820,7 @@ public final class ProductEditor {
 
   public static void openProductPricesEditor(ServerPlayerEntity player, Shop shop, Product product,
                                              ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<PriceEntry> prices = product.getPrices();
@@ -778,34 +845,54 @@ public final class ProductEditor {
         "§c▶ Shift+Right click §7→ Remove entry"
       );
 
-      buttons.add(button(new ItemStack(Items.GOLD_NUGGET), "§6§l" + pe.getEconomy().getEconomyId(), lore, a -> {
+      buttons.add(button(new ItemStack(Items.GOLD_NUGGET), "§6§l" + pe.getEconomy().getEconomyId(), lore, guarded(player, modId, a -> {
         if (a.getClickType().name().contains("SHIFT")) {
           product.getPrices().remove(index);
           if (product.getPrices().isEmpty()) product.setPrices(null);
+          auditLog(player, "REMOVE_CURRENCY_PRICE", shop.getId(),
+            "product=" + product.getProduct() + " economy=" + pe.getEconomy().getEconomyId() + ":" + pe.getEconomy().getCurrency());
           ConfigLoader.saveShop(shop);
           openProductPricesEditor(player, shop, product, config, modId);
         } else if (a.getClickType().name().contains("LEFT")) {
-          ChatInputManager.requestInput(player, "Enter buy price for " + pe.getEconomy().getEconomyId() + ":", input -> {
+          ChatInputManager.requestInput(player, modId, "Enter buy price for " + pe.getEconomy().getEconomyId() + ":", input -> {
             try {
-              pe.setBuy(new BigDecimal(input.trim()));
-              ConfigLoader.saveShop(shop);
+              BigDecimal newBuy = new BigDecimal(input.trim());
+              BigDecimal oldBuy = pe.getBuy() != null ? pe.getBuy() : BigDecimal.ZERO;
+              BigDecimal curSell = pe.getSell() != null ? pe.getSell() : BigDecimal.ZERO;
+              if (validatePrices(player, newBuy, curSell, config)) {
+                pe.setBuy(newBuy);
+                auditLog(player, "UPDATE_CURRENCY_PRICE", shop.getId(),
+                  "product=" + product.getProduct() + " economy=" + pe.getEconomy().getEconomyId()
+                    + " oldBuy=" + fmt(oldBuy) + " newBuy=" + fmt(newBuy)
+                    + " oldSell=" + fmt(curSell) + " newSell=" + fmt(curSell));
+                ConfigLoader.saveShop(shop);
+              }
             } catch (Exception e) {
               PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
             }
             ctx.runOnServer(() -> openProductPricesEditor(player, shop, product, config, modId));
           });
         } else {
-          ChatInputManager.requestInput(player, "Enter sell price for " + pe.getEconomy().getEconomyId() + ":", input -> {
+          ChatInputManager.requestInput(player, modId, "Enter sell price for " + pe.getEconomy().getEconomyId() + ":", input -> {
             try {
-              pe.setSell(new BigDecimal(input.trim()));
-              ConfigLoader.saveShop(shop);
+              BigDecimal newSell = new BigDecimal(input.trim());
+              BigDecimal curBuy = pe.getBuy() != null ? pe.getBuy() : BigDecimal.ZERO;
+              BigDecimal oldSell = pe.getSell() != null ? pe.getSell() : BigDecimal.ZERO;
+              if (validatePrices(player, curBuy, newSell, config)) {
+                pe.setSell(newSell);
+                auditLog(player, "UPDATE_CURRENCY_PRICE", shop.getId(),
+                  "product=" + product.getProduct() + " economy=" + pe.getEconomy().getEconomyId()
+                    + " oldBuy=" + fmt(curBuy) + " newBuy=" + fmt(curBuy)
+                    + " oldSell=" + fmt(oldSell) + " newSell=" + fmt(newSell));
+                ConfigLoader.saveShop(shop);
+              }
             } catch (Exception e) {
               PlayerUtils.sendMessage(player, lang.getEditorInvalidFormat().replace("%input%", input), lang.getPrefix(), TypeMessage.CHAT);
             }
             ctx.runOnServer(() -> openProductPricesEditor(player, shop, product, config, modId));
           });
         }
-      }));
+      })));
     }
 
     ChestTemplate template = ChestTemplate.builder(6).build();
@@ -820,8 +907,8 @@ public final class ProductEditor {
       "§7(e.g. impactor:dollars or item:minecraft:diamond)",
       SEP,
       "§a▶ Click §7→ Add"
-    ), a -> {
-      ChatInputManager.requestInput(player, "Enter economy in format 'id:currency' (e.g. impactor:dollars):", ecoInput -> {
+    ), guarded(player, modId, a -> {
+      ChatInputManager.requestInput(player, modId, "Enter economy in format 'id:currency' (e.g. impactor:dollars):", ecoInput -> {
         String[] parts = ecoInput.trim().split(":", 2);
         if (parts.length < 2) {
           PlayerUtils.sendMessage(player, lang.getEditorInvalidKeyValueFormat(), lang.getPrefix(), TypeMessage.CHAT);
@@ -829,20 +916,25 @@ public final class ProductEditor {
           return;
         }
         EconomyUse eco = new EconomyUse(parts[0].trim(), parts[1].trim());
-        ChatInputManager.requestInput(player, "Enter buy price (or 0):", buyInput -> {
+        ChatInputManager.requestInput(player, modId, "Enter buy price (or 0):", buyInput -> {
           BigDecimal buy = BigDecimal.ZERO;
           try { buy = new BigDecimal(buyInput.trim()); } catch (Exception ignored) {}
           final BigDecimal finalBuy = buy;
-          ChatInputManager.requestInput(player, "Enter sell price (or 0):", sellInput -> {
+          ChatInputManager.requestInput(player, modId, "Enter sell price (or 0):", sellInput -> {
             BigDecimal sell = BigDecimal.ZERO;
             try { sell = new BigDecimal(sellInput.trim()); } catch (Exception ignored) {}
-            product.getPrices().add(new PriceEntry(eco, finalBuy, sell));
-            ConfigLoader.saveShop(shop);
+            if (validatePrices(player, finalBuy, sell, config)) {
+              product.getPrices().add(new PriceEntry(eco, finalBuy, sell));
+              auditLog(player, "ADD_CURRENCY_PRICE", shop.getId(),
+                "product=" + product.getProduct() + " economy=" + eco.getEconomyId() + ":" + eco.getCurrency()
+                  + " buy=" + fmt(finalBuy) + " sell=" + fmt(sell));
+              ConfigLoader.saveShop(shop);
+            }
             ctx.runOnServer(() -> openProductPricesEditor(player, shop, product, config, modId));
           });
         });
       });
-    }));
+    })));
 
     new Rectangle(0, 0, 5, 9).apply(template);
 
@@ -855,6 +947,7 @@ public final class ProductEditor {
 
   public static void openInventoryPickerForEdit(ServerPlayerEntity player, Shop shop, Product product,
                                                 ShopConfig config, String modId) {
+    if (!requireEditorPermission(player, modId)) return;
     ShopContext ctx = ShopContext.get();
     LangConfig lang = ctx.getLang();
     List<Button> buttons = new ArrayList<>();
@@ -889,7 +982,10 @@ public final class ProductEditor {
         .with(DataComponentTypes.LORE, new LoreComponent(AdventureTranslator.toNativeL(lore)))
         .with(DataComponentTypes.HIDE_ADDITIONAL_TOOLTIP, Unit.INSTANCE)
         .onClick(a -> {
+          if (!requireEditorPermission(player, modId)) return;
+          String oldId = product.getProduct();
           product.setProduct(finalProductId);
+          auditLog(player, "UPDATE_PRODUCT", shop.getId(), "oldProduct=" + oldId + " newProduct=" + finalProductId);
           ConfigLoader.saveShop(shop);
           openProductEditor(player, shop, product, config, modId);
         })

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.9.1] - 2026-12-08
+
+### Security
+
+- **Strict Editor Permission Re-Checks**: Every in-game shop editor menu, button click, and chat input prompt now re-verifies admin/editor permissions (`ultrashop.editor` or `ultrashop.admin`, with OP level 4 fallback instead of 2). If permissions are revoked while a menu is open, access is immediately blocked and the menu closes automatically.
+- **Shop Editor Audit Logging**: Added console audit logs whenever a staff member creates, edits, or deletes a shop or product (recording player name, UUID, shop, product, and old/new prices) so server owners can easily trace every economy change.
+
+### Added
+
+- **Sell-Only & Max Sell Price Guardrails**: Added `allowSellOnly` and `maxSellPrice` options in `config.json`, allowing server owners to disable sell-only items (`buy = 0, sell > 0`) or enforce a global cap on maximum sell prices across `/sell`, `/sell all`, Sell GUI, and shop menus.
+
+### Fixed
+
+- **Blocked Invalid Sell Prices in Editor**: Prevented the in-game product editor from saving negative prices, sell prices higher than buy prices, disallowed sell-only items, or sell prices exceeding `maxSellPrice` across both single-currency and multi-currency settings.
+
 ## [1.9.0] - 2026-11-16
 
 ### Added

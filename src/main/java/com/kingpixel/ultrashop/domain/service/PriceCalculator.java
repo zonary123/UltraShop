@@ -127,26 +127,57 @@ public final class PriceCalculator {
 
   /**
    * Whether a product can be sold by a player in a specific shop context.
+   * Enforces sell <= buy (for buyable entries), allowSellOnly, and maxSellPrice limits.
    */
   public static boolean canSell(Product product, ServerPlayerEntity player, ShopReference shop, ShopConfig config) {
     if (!product.canBeSold()) return false;
-    if (player != null) {
-      Map<EconomyUse, BigDecimal> buyPrices = getBuyPrices(product, player, 1, shop, config);
-      Map<EconomyUse, BigDecimal> sellPrices = getSellPricesPerUnit(product, shop);
-      for (Map.Entry<EconomyUse, BigDecimal> sellEntry : sellPrices.entrySet()) {
-        EconomyUse eco = sellEntry.getKey();
-        BigDecimal sellPrice = sellEntry.getValue();
-        for (Map.Entry<EconomyUse, BigDecimal> buyEntry : buyPrices.entrySet()) {
-          if (isMatchingEconomy(buyEntry.getKey(), eco)) {
-            BigDecimal buyPrice = buyEntry.getValue();
-            if (buyPrice.compareTo(BigDecimal.ZERO) > 0 && sellPrice.compareTo(buyPrice) > 0) {
+    Map<EconomyUse, BigDecimal> sellPrices = getSellPricesPerUnit(product, shop);
+    if (sellPrices.isEmpty()) return false;
+
+    boolean allowSellOnly = config == null || config.isAllowSellOnly();
+    BigDecimal maxSellPrice = config != null ? config.getMaxSellPrice() : null;
+    boolean hasMaxSellPrice = maxSellPrice != null && maxSellPrice.compareTo(BigDecimal.ZERO) > 0;
+
+    Map<EconomyUse, BigDecimal> buyPrices = player != null
+      ? getBuyPrices(product, player, 1, shop, config)
+      : getBaseBuyPrices(product, shop);
+
+    for (Map.Entry<EconomyUse, BigDecimal> sellEntry : sellPrices.entrySet()) {
+      EconomyUse eco = sellEntry.getKey();
+      BigDecimal sellPrice = sellEntry.getValue();
+      if (sellPrice.compareTo(BigDecimal.ZERO) <= 0) {
+        return false;
+      }
+      if (hasMaxSellPrice && sellPrice.compareTo(maxSellPrice) > 0) {
+        return false;
+      }
+
+      boolean matchedBuy = false;
+      for (Map.Entry<EconomyUse, BigDecimal> buyEntry : buyPrices.entrySet()) {
+        if (isMatchingEconomy(buyEntry.getKey(), eco)) {
+          BigDecimal buyPrice = buyEntry.getValue();
+          if (buyPrice.compareTo(BigDecimal.ZERO) > 0) {
+            matchedBuy = true;
+            if (sellPrice.compareTo(buyPrice) > 0) {
               return false;
             }
           }
         }
       }
+      if (!matchedBuy && !allowSellOnly) {
+        return false;
+      }
     }
     return true;
+  }
+
+  private static Map<EconomyUse, BigDecimal> getBaseBuyPrices(Product product, ShopReference shop) {
+    Map<EconomyUse, BigDecimal> result = new LinkedHashMap<>();
+    for (PriceEntry entry : product.getEffectivePrices(shop)) {
+      if (!entry.isBuyable()) continue;
+      result.put(entry.getEconomy(), entry.getBuy().setScale(SCALE, ROUNDING));
+    }
+    return result;
   }
 
   private static boolean isMatchingEconomy(EconomyUse a, EconomyUse b) {

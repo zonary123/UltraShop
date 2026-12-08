@@ -22,6 +22,7 @@ import com.kingpixel.ultrashop.infrastructure.persistence.RepositoryFactory;
 import com.kingpixel.ultrashop.infrastructure.webhook.DiscordWebhookHelper;
 import com.kingpixel.ultrashop.api.ui.ShopUiRegistry;
 import com.kingpixel.ultrashop.presentation.gui.NavigationContext;
+import com.kingpixel.ultrashop.presentation.gui.edit.EditorHelpers;
 import com.kingpixel.ultrashop.presentation.gui.edit.ShopEditMenuBuilder;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -210,7 +211,9 @@ public final class CommandTree {
   private static void registerCreate(LiteralArgumentBuilder<ServerCommandSource> base, String modId,
                                      ShopOptionsApi options) {
     base.then(CommandManager.literal("create")
-      .requires(src -> PermissionApi.hasPermission(src, List.of(modId + ADMIN_PERMISSION_SUFFIX), 2))
+      .requires(src -> PermissionApi.hasPermission(src,
+        List.of(modId + EditorHelpers.EDITOR_PERMISSION_SUFFIX, modId + ADMIN_PERMISSION_SUFFIX),
+        EditorHelpers.EDITOR_OP_LEVEL))
       .then(CommandManager.argument(ARG_SHOP, StringArgumentType.string())
         .then(CommandManager.argument("dynamic", BoolArgumentType.bool())
           .executes(ctx -> {
@@ -234,6 +237,7 @@ public final class CommandTree {
               shop = n;
             }
             ConfigLoader.createShop(options, shop);
+            EditorHelpers.auditLog(ctx.getSource().getPlayer(), "CREATE_SHOP", id, "type=" + shop.getType());
             sendConfiguredMessage(ctx.getSource(), ShopContext.get().getLang().getCommandShopCreated().replace("%shop%", id));
             return 1;
           }))));
@@ -285,7 +289,9 @@ public final class CommandTree {
   private static void registerDelete(LiteralArgumentBuilder<ServerCommandSource> base, String modId,
                                      ShopOptionsApi options) {
     base.then(CommandManager.literal("delete")
-      .requires(src -> PermissionApi.hasPermission(src, List.of(modId + ADMIN_PERMISSION_SUFFIX), 2))
+      .requires(src -> PermissionApi.hasPermission(src,
+        List.of(modId + EditorHelpers.EDITOR_PERMISSION_SUFFIX, modId + ADMIN_PERMISSION_SUFFIX),
+        EditorHelpers.EDITOR_OP_LEVEL))
       .then(CommandManager.argument(ARG_SHOP, StringArgumentType.string())
         .suggests((ctx, builder) -> {
           List<String> ids = new ArrayList<>();
@@ -300,7 +306,9 @@ public final class CommandTree {
   private static void registerEdit(LiteralArgumentBuilder<ServerCommandSource> base, String modId,
                                    ShopOptionsApi options) {
     base.then(CommandManager.literal("edit")
-      .requires(src -> PermissionApi.hasPermission(src, List.of(modId + ADMIN_PERMISSION_SUFFIX), 2))
+      .requires(src -> PermissionApi.hasPermission(src,
+        List.of(modId + EditorHelpers.EDITOR_PERMISSION_SUFFIX, modId + ADMIN_PERMISSION_SUFFIX),
+        EditorHelpers.EDITOR_OP_LEVEL))
       .executes(ctx -> {
         if (!ctx.getSource().isExecutedByPlayer()) return 0;
         ServerPlayerEntity player = ctx.getSource().getPlayer();
@@ -314,7 +322,9 @@ public final class CommandTree {
   private static void registerAddPokemon(LiteralArgumentBuilder<ServerCommandSource> base, String modId,
                                          ShopOptionsApi options) {
     base.then(CommandManager.literal("addpokemon")
-      .requires(src -> PermissionApi.hasPermission(src, List.of(modId + ADMIN_PERMISSION_SUFFIX), 2))
+      .requires(src -> PermissionApi.hasPermission(src,
+        List.of(modId + EditorHelpers.EDITOR_PERMISSION_SUFFIX, modId + ADMIN_PERMISSION_SUFFIX),
+        EditorHelpers.EDITOR_OP_LEVEL))
       .then(CommandManager.argument("shopId", StringArgumentType.string())
         .suggests((ctx, builder) -> {
           List<String> ids = new ArrayList<>();
@@ -359,6 +369,8 @@ public final class CommandTree {
 
             ShopContext.get().replaceShop(options.getModId(), shop);
             ConfigLoader.saveShop(shop);
+            EditorHelpers.auditLog(player, "ADD_PRODUCT", shopId,
+              "product=pokemon:" + propertiesStr + " buy=1000.00 sell=0.00");
 
             player.sendMessage(AdventureTranslator.toNative(ShopContext.get().getLang().getMessageAddedPokemon().replace("%pokemon%", "pokemon:" + propertiesStr).replace("%shop%", shopId)));
 
@@ -428,6 +440,7 @@ public final class CommandTree {
       }
       ShopContext.get().removeTypedShop(options.getModId(), shopId);
       ShopContext.get().getSellIndex().rebuild(ShopContext.get().getTypedShops());
+      EditorHelpers.auditLog(source.getPlayer(), "DELETE_SHOP", shopId, "");
       sendConfiguredMessage(source, ShopContext.get().getLang().getCommandShopDeleted().replace("%shop%", shopId));
     } catch (Exception e) {
       sendConfiguredMessage(source, ShopContext.get().getLang().getCommandShopDeleteError().replace("%error%", e.getMessage()));
@@ -481,6 +494,8 @@ public final class CommandTree {
             }
             ShopContext.get().replaceShop(options.getModId(), shop);
             ConfigLoader.saveShop(shop);
+            EditorHelpers.auditLog(ctx.getSource().getPlayer(), "UPDATE_SHOP_SETTINGS", shopId,
+              "maintenance=" + active);
 
             LangConfig lang = ShopContext.get().getLang();
             String status = active ? lang.getShopStatusClosed() : lang.getShopStatusOpen();
