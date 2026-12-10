@@ -19,6 +19,7 @@ import com.kingpixel.ultrashop.domain.model.shop.Shop;
 import com.kingpixel.ultrashop.domain.model.shop.ShopReference;
 import com.kingpixel.ultrashop.infrastructure.config.ShopConfig;
 import com.kingpixel.ultrashop.infrastructure.index.SellProductIndex;
+import com.kingpixel.ultrashop.infrastructure.webhook.TransactionWebhookNotifier;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -170,6 +171,11 @@ public final class TransactionService {
 
       persistProductLimit(player, product, amount, ctx);
       saveTransactions(player, product, shop, amount, buyPrices, ActionShop.BUY, config, ctx);
+      String buyProductName = product.getDisplayname() != null && !product.getDisplayname().isBlank()
+        ? product.getDisplayname()
+        : itemStack.getName().getString();
+      TransactionWebhookNotifier.notifyTransaction(
+        player, shop.getId(), buyProductName, amount, buyPrices, ActionShop.BUY, config);
 
       StringBuilder allBuySb = new StringBuilder();
       for (Map.Entry<EconomyUse, BigDecimal> entry : buyPrices.entrySet()) {
@@ -291,6 +297,11 @@ public final class TransactionService {
         PlayerUtils.sendMessage(player, msg, ctx.getLang().getPrefix(), TypeMessage.CHAT);
 
         saveTransactions(player, product, shop, sold[0], totals, ActionShop.SELL, config, ctx);
+        String sellProductName = product.getDisplayname() != null && !product.getDisplayname().isBlank()
+          ? product.getDisplayname()
+          : productTemplate.getName().getString();
+        TransactionWebhookNotifier.notifyTransaction(
+          player, shop.getId(), sellProductName, sold[0], totals, ActionShop.SELL, config);
         ShopEvents.firePostTransaction(player, product, shop, sold[0], ActionShop.SELL, true);
 
         ctx.getAsyncContext().runAsync(() -> {
@@ -468,6 +479,15 @@ public final class TransactionService {
         ctx.getLang().getPrefix(), TypeMessage.CHAT);
 
       saveSellAllTransactions(player, actions, config, ctx);
+
+      List<TransactionWebhookNotifier.BulkSellItem> bulkItems = new ArrayList<>(actions.size());
+      for (SellAction action : actions) {
+        String name = action.product().getDisplayname() != null && !action.product().getDisplayname().isBlank()
+          ? action.product().getDisplayname()
+          : action.itemStack().getName().getString();
+        bulkItems.add(new TransactionWebhookNotifier.BulkSellItem(action.shop().getId(), name, action.amount()));
+      }
+      TransactionWebhookNotifier.notifyBulkSell(player, bulkItems, totalCount, earnings, config);
 
       ctx.getAsyncContext().runAsync(() -> {
         UserInfo uInfo = ctx.getRepositories().getUserRepository().findByUuid(player.getUuid());

@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -53,13 +54,23 @@ public final class DiscordWebhookHelper {
    * Helper to build a clean JSON embed.
    */
   public static String buildEmbedJson(String title, String description, int color) {
-    return "{"
-      + "\"embeds\": [{"
-      + "\"title\": \"" + escapeJson(title) + "\","
-      + "\"description\": \"" + escapeJson(description) + "\","
-      + "\"color\": " + color
-      + "}]"
-      + "}";
+    return buildEmbedJson(title, description, color, null);
+  }
+
+  /**
+   * Helper to build a clean JSON embed with an optional ISO-8601 UTC timestamp.
+   */
+  public static String buildEmbedJson(String title, String description, int color, Instant timestamp) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("{\"embeds\": [{");
+    sb.append("\"title\": \"").append(escapeJson(title)).append("\",");
+    sb.append("\"description\": \"").append(escapeJson(description)).append("\",");
+    sb.append("\"color\": ").append(color);
+    if (timestamp != null) {
+      sb.append(",\"timestamp\": \"").append(escapeJson(timestamp.toString())).append("\"");
+    }
+    sb.append("}]}");
+    return sb.toString();
   }
 
   private static String escapeJson(String raw) {

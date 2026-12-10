@@ -140,6 +140,14 @@ public class LangConfig {
   private String editorSellOnlyDisabled;
   private String editorSellPriceExceedsMax;
 
+  private String webhookBuyTitle;
+  private String webhookBuyDescription;
+  private String webhookSellTitle;
+  private String webhookSellDescription;
+  private String webhookSellAllTitle;
+  private String webhookSellAllDescription;
+  private String webhookSellAllItemLine;
+
   private List<String> infoProduct;
 
   private ItemModel shopInfoPermanent;
@@ -294,6 +302,14 @@ public class LangConfig {
     editorSellAboveBuyBlocked = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) cannot exceed buy price (<#feca57>%buy%<#ff6b6b>).";
     editorSellOnlyDisabled = "<#ff6b6b>Sell-only products (buy = 0, sell > 0) are disabled in config.";
     editorSellPriceExceedsMax = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) exceeds maxSellPrice (<#feca57>%max%<#ff6b6b>).";
+
+    webhookBuyTitle = "Shop Purchase";
+    webhookBuyDescription = "**Player:** %player% (`%uuid%`)\n**Shop:** %shop%\n**Product:** %product%\n**Amount:** x%amount%\n**Total:** %price%";
+    webhookSellTitle = "Shop Sale";
+    webhookSellDescription = "**Player:** %player% (`%uuid%`)\n**Shop:** %shop%\n**Product:** %product%\n**Amount:** x%amount%\n**Total:** %price%";
+    webhookSellAllTitle = "Bulk Shop Sale (/sell all)";
+    webhookSellAllDescription = "**Player:** %player% (`%uuid%`)\n**Items Sold:** x%amount%\n**Total Earned:** %price%\n**Details:**\n%items%";
+    webhookSellAllItemLine = "- %product% x%amount% (%shop%)";
 
 
     infoProduct = List.of(
@@ -489,6 +505,14 @@ public class LangConfig {
     if (editorSellAboveBuyBlocked == null || editorSellAboveBuyBlocked.isBlank()) editorSellAboveBuyBlocked = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) cannot exceed buy price (<#feca57>%buy%<#ff6b6b>).";
     if (editorSellOnlyDisabled == null || editorSellOnlyDisabled.isBlank()) editorSellOnlyDisabled = "<#ff6b6b>Sell-only products (buy = 0, sell > 0) are disabled in config.";
     if (editorSellPriceExceedsMax == null || editorSellPriceExceedsMax.isBlank()) editorSellPriceExceedsMax = "<#ff6b6b>Cannot save: sell price (<#feca57>%sell%<#ff6b6b>) exceeds maxSellPrice (<#feca57>%max%<#ff6b6b>).";
+
+    if (webhookBuyTitle == null || webhookBuyTitle.isBlank()) webhookBuyTitle = "Shop Purchase";
+    if (webhookBuyDescription == null || webhookBuyDescription.isBlank()) webhookBuyDescription = "**Player:** %player% (`%uuid%`)\n**Shop:** %shop%\n**Product:** %product%\n**Amount:** x%amount%\n**Total:** %price%";
+    if (webhookSellTitle == null || webhookSellTitle.isBlank()) webhookSellTitle = "Shop Sale";
+    if (webhookSellDescription == null || webhookSellDescription.isBlank()) webhookSellDescription = "**Player:** %player% (`%uuid%`)\n**Shop:** %shop%\n**Product:** %product%\n**Amount:** x%amount%\n**Total:** %price%";
+    if (webhookSellAllTitle == null || webhookSellAllTitle.isBlank()) webhookSellAllTitle = "Bulk Shop Sale (/sell all)";
+    if (webhookSellAllDescription == null || webhookSellAllDescription.isBlank()) webhookSellAllDescription = "**Player:** %player% (`%uuid%`)\n**Items Sold:** x%amount%\n**Total Earned:** %price%\n**Details:**\n%items%";
+    if (webhookSellAllItemLine == null || webhookSellAllItemLine.isBlank()) webhookSellAllItemLine = "- %product% x%amount% (%shop%)";
 
 
     if (infoProduct == null || infoProduct.isEmpty()) {

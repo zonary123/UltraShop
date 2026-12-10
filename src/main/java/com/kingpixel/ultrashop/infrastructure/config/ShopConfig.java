@@ -157,6 +157,27 @@ public class ShopConfig {
     if (webhooks.getMaintenanceWebhookUrl() == null) {
       webhooks.setMaintenanceWebhookUrl("");
     }
+    if (webhooks.getTransactionWebhookUrl() == null) {
+      webhooks.setTransactionWebhookUrl("");
+    }
+    if (webhooks.getBuyWebhookUrl() == null) {
+      webhooks.setBuyWebhookUrl("");
+    }
+    if (webhooks.getSellWebhookUrl() == null) {
+      webhooks.setSellWebhookUrl("");
+    }
+    if (webhooks.getLogBuyTransactions() == null) {
+      webhooks.setLogBuyTransactions(true);
+    }
+    if (webhooks.getLogSellTransactions() == null) {
+      webhooks.setLogSellTransactions(true);
+    }
+    if (webhooks.getBuyEmbedColor() == null) {
+      webhooks.setBuyEmbedColor(0x2ECC71);
+    }
+    if (webhooks.getSellEmbedColor() == null) {
+      webhooks.setSellEmbedColor(0xF39C12);
+    }
   }
 
   public boolean isAllowSellOnly() {

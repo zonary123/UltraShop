@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.2] - 2026-12-10
+
+### Added
+
+- **Discord Transaction History Webhooks**: Server owners can now log every shop purchase and sale directly to Discord via webhooks in `config.json`.
+  - Supports a single shared transaction channel (`transactionWebhookUrl`) or separate channels for purchases (`buyWebhookUrl`) and sales (`sellWebhookUrl`).
+  - Bulk sales (`/sell all`) are automatically grouped into a single clean summary message to keep Discord channels readable and avoid rate limits.
+  - Includes customizable embed colors, toggles to enable/disable buy or sell logs independently, and full message customization in language files.
+
 ## [1.9.1] - 2026-12-08
 
 ### Security
